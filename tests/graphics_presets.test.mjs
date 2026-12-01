@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {STYLES,QUALITIES,graphicsSettings,findStyle,createTextureProfiles,collectTextures} from '../graphics_settings.js';
-assert.equal(STYLES.length,6);assert.equal(findStyle('DIORAMA'),1);assert.equal(findStyle('DIORAMA LEGACY'),1);
+assert.equal(STYLES.length,7);assert.equal(findStyle('DIORAMA'),1);assert.equal(findStyle('DIORAMA LEGACY'),1);
 for(let s=0;s<STYLES.length;s++)for(let q=0;q<4;q++)for(const mode of [1,2])for(const zoom of [true,false]){
  const v=graphicsSettings(s,q,{mode,zoom});assert(v.scale>0);assert.equal(v.lens,1);assert.equal(v.legacy,s!==0);
  if(q===0||s===0){assert.equal(v.aa,0);assert.equal(v.blur,0);assert.equal(v.bloom,0);}
@@ -14,7 +14,14 @@ const all=collectTextures({traverse:fn=>fn({material:{map:a}})},[b]);assert.equa
 const apply=createTextureProfiles(T,all,8);apply(false,16);
 assert.equal(a.magFilter,1);assert.equal(a.minFilter,2);assert.equal(a.anisotropy,8);assert.equal(b.minFilter,1);
 apply(true,2);assert.equal(a.magFilter,3);assert.equal(a.minFilter,4);assert.equal(a.anisotropy,2);assert.equal(b.anisotropy,1);
-console.log('PASS 96 style/quality/view/zoom combinations, exact Legacy, no stronger blur, original texture restoration');
+console.log('PASS 112 style/quality/view/zoom combinations, exact Legacy, no stronger blur, original texture restoration');
 
-for(const name of STYLES.slice(1).map(s=>s.name))assert(name.startsWith('DIORAMA LEGACY'));
+for(const name of STYLES.slice(1,6).map(s=>s.name))assert(name.startsWith('DIORAMA LEGACY'));
 assert.equal(graphicsSettings(3,2).blur,graphicsSettings(1,2).blur);assert(graphicsSettings(3,2).bloom>0);
+
+assert.equal(findStyle('DIORAMA ANALOG'),6);
+for(let q=0;q<4;q++){
+ const a=graphicsSettings(6,q),l=graphicsSettings(1,q);
+ assert.equal(a.analog,true);assert.equal(a.scale,l.scale);assert.equal(a.aa,l.aa);assert.equal(a.blur,l.blur);assert.equal(a.near,l.near);assert.equal(a.far,l.far);assert.equal(a.ao,false);assert.equal(a.s.retro,false);assert.equal(a.bloom>0,q>0);
+ for(let s=0;s<6;s++)assert.equal(graphicsSettings(s,q).analog,undefined);
+}
