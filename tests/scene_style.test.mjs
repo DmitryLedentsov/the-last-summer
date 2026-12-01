@@ -24,7 +24,7 @@ const originalGeometry=terrain.geometry;
 const originalAttributes=terrain.geometry.attributes;
 const looks=createSceneStyles(T,{scene,renderer,sun,actors:[],height:()=>0});
 const baseline={sunIntensity:2.15,hemiIntensity:1.55,fogDensity:.0105,exposure:1.15};
-for(let i=0;i<5;i++)for(const style of ['DIORAMA LEGACY','DIORAMA LEGACY CLEAR','DIORAMA LEGACY SOFT','DIORAMA LEGACY VOLUME','DIORAMA LEGACY AIR','DIORAMA NOIR','DIORAMA 35MM','DIORAMA PAINTED','RETRO']){
+for(let i=0;i<5;i++)for(const style of ['DIORAMA LEGACY','DIORAMA LEGACY CLEAR','DIORAMA LEGACY SOFT','DIORAMA LEGACY VOLUME','DIORAMA LEGACY AIR','SOVIET DIORAMA','RETRO']){
  looks.apply(style);looks.update();
  for(let j=0;j<originalMaterials.length;j++)assert.equal(scene.children[j].material,originalMaterials[j]);
  assert.equal(terrain.geometry,originalGeometry);assert.equal(terrain.geometry.attributes,originalAttributes);
@@ -46,5 +46,5 @@ for(const name of Object.keys(LIGHT_PROFILES).filter(n=>n.startsWith('DIORAMA LE
 for(const p of Object.values(LIGHT_PROFILES))assert.equal(p.contact,0);
 const before=scene.children.length;const noContact=createSceneStyles(T,{scene,renderer,sun,actors:[{alive:true,root:{}}],height:()=>0});noContact.apply('DIORAMA LEGACY');noContact.update();assert.equal(scene.children.length,before);
 
-assert.ok(LIGHT_PROFILES['DIORAMA NOIR'].fill<LIGHT_PROFILES['DIORAMA LEGACY'].fill);
-assert.ok(LIGHT_PROFILES['DIORAMA NOIR'].sun>LIGHT_PROFILES['DIORAMA LEGACY'].sun);
+assert.ok(LIGHT_PROFILES['SOVIET DIORAMA'].fill<LIGHT_PROFILES['DIORAMA LEGACY'].fill);
+assert.ok(LIGHT_PROFILES['SOVIET DIORAMA'].sun<LIGHT_PROFILES['DIORAMA LEGACY'].sun);

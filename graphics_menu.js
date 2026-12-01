@@ -1,4 +1,4 @@
-import {STYLES,QUALITIES} from './graphics_settings.js?v=083';
+import {STYLES,QUALITIES} from './graphics_settings.js?v=084';
 export function createGraphicsMenu(graphics,{onOpen=()=>{}}={}){
  const root=document.createElement('div');root.id='graphics-menu';root.hidden=true;
  root.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="gfx-heading"><h2 id="gfx-heading">Настройки графики</h2><label>Стиль<select id="gfx-style"></select></label><label>Качество<select id="gfx-quality"></select></label><label>Дальность травы <output id="gfx-distance-label"></output><input id="gfx-distance" type="range" min="15" max="80" step="1"></label><p id="gfx-note"></p><div class="gfx-effects"><label><input id="gfx-simple-blood" type="checkbox"> Упрощённая кровь на земле</label><label><input id="gfx-advanced-muzzle" type="checkbox"> Продвинутые эффекты выстрела</label></div><div class="gfx-buttons"><button id="gfx-reset" type="button">По умолчанию</button><button id="gfx-close" type="button">Готово</button></div></section>';

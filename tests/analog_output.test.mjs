@@ -9,13 +9,13 @@ test('periodic grain is deterministic, balanced and high-frequency',()=>{
 });
 test('analog finish is appended after stock output conversion and releases resources',()=>{
  const source='varying vec2 vUv; void main(){ gl_FragColor = vec4(1.); }';
- const shader=injectAnalogFinish(source,'film');assert.ok(shader.indexOf('gl_FragColor.rgb = analogFinish')>shader.indexOf('gl_FragColor = vec4'));
- assert.throws(()=>injectAnalogFinish('invalid','film'));
+ const shader=injectAnalogFinish(source,'soviet');assert.ok(shader.indexOf('gl_FragColor.rgb = analogFinish')>shader.indexOf('gl_FragColor = vec4'));
+ assert.throws(()=>injectAnalogFinish('invalid','soviet'));
  class Pass{constructor(){this.uniforms={};this.material={fragmentShader:source,uniforms:this.uniforms};}dispose(){this.disposed=true;}}
  class DataTexture{dispose(){this.disposed=true;}}
- const p=createAnalogOutput({DataTexture,RedFormat:1,NearestFilter:2},Pass,'film');
+ const p=createAnalogOutput({DataTexture,RedFormat:1,NearestFilter:2},Pass,'soviet');
  assert.equal(p.renderToScreen,true);assert.ok(p.material.needsUpdate);assert.equal(p.uniforms.analogGrain.value.minFilter,2);
  p.dispose();assert.equal(p.disposed,true);assert.equal(p.uniforms.analogGrain.value.disposed,true);
 });
 
-test('three distinct cinematic shaders, removed Analog rejected',()=>{const shaders=['noir','film','paint'].map(cinematicShader);assert.equal(new Set(shaders).size,3);assert.throws(()=>cinematicShader('analog'));for(const s of shaders)assert.ok(s.includes('suppressGreen'));});
+test('removed finishes rejected',()=>{for(const style of ['noir','film','paint','analog'])assert.throws(()=>cinematicShader(style));assert.ok(cinematicShader('soviet').includes('roll'));});

@@ -1,6 +1,6 @@
 import {SMAAPass} from 'three/addons/postprocessing/SMAAPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {createAnalogOutput} from './analog_output.js?v=083';
+import {createAnalogOutput} from './analog_output.js?v=084';
 import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 // Downsampled blur pyramid inspired by Ballistica. The sharp beauty buffer is retained.
 const vertex='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
@@ -23,19 +23,26 @@ const composite=[
 // Opt-in optics reuse the same half/quarter/eighth-resolution buffers.
 // Legacy compiles its original shader unchanged.
 const cinematicComposite=composite
- .replace('amount,glow,grade;','amount,glow,grade,halation,micro,paint,foreground;')
- .replace('float b=smoothstep(focusEnd,blurEnd,z)*amount;','float b=max(smoothstep(focusEnd,blurEnd,z)*amount,foreground>0.0?(1.0-smoothstep(foreground*.35,foreground,z))*.62:0.0);')
+ .replace('amount,glow,grade;','amount,glow,grade,halation,micro,fogLift,groundY; uniform mat4 invProjection,cameraWorld; uniform vec3 fogTint;')
+ .replace('vec3 c=texture2D(sharp,vUv).rgb;float z=linearDepth(texture2D(depth,vUv).r);','vec3 c=texture2D(sharp,vUv).rgb;float d=texture2D(depth,vUv).r;float z=linearDepth(d);')
  .replace('vec3 col=mix(c,blurred,clamp(b,0.,1.));',[
  'vec3 col=mix(c,blurred,clamp(b,0.,1.));',
- 'float edge=length(c-s);',
- // Flatten tiny texture fluctuations, not geometry edges; sharpen existing PSX details elsewhere.
- 'col=mix(col,s,paint*(1.0-smoothstep(.025,.20,edge))*(1.0-b));',
- 'col=max(vec3(0.),col+clamp(c-s,vec3(-.18),vec3(.18))*micro*(1.0-b));',
+ 'col=max(vec3(0.),col+clamp(c-s,vec3(-.12),vec3(.12))*micro*(1.0-b));',
  'float broad=dot(w,vec3(.2126,.7152,.0722));',
  'float local=dot(c,vec3(.2126,.7152,.0722));',
- // Warm spill from neighboring highlights with no additional buffer or texture sample.
- 'float spill=max(0.0,broad-local)*smoothstep(.22,.85,broad);',
- 'col+=vec3(1.0,.48,.21)*spill*halation;'
+ 'float spill=max(0.0,broad-local)*smoothstep(.65,1.3,broad);',
+ 'col+=vec3(1.0,.73,.47)*spill*halation;',
+ // Ground mist integrated along the view ray with a three-point density approximation.
+ // The sky already belongs to the authored background; leave it alone.
+ 'if(d<.99999&&fogLift>0.0){',
+ 'vec4 v=invProjection*vec4(vUv*2.0-1.0,d*2.0-1.0,1.0);',
+ 'vec3 wp=(cameraWorld*vec4(v.xyz/v.w,1.0)).xyz;',
+ 'vec3 cp=cameraWorld[3].xyz;',
+ 'float h0=max(0.0,cp.y-groundY),h1=max(0.0,wp.y-groundY);',
+ 'float den=(exp(-h0*.16)+4.0*exp(-(h0+h1)*.08)+exp(-h1*.16))/6.0;',
+ 'float dist=length(wp-cp);',
+ 'float mist=(1.0-exp(-max(0.0,dist-9.0)*.023*den))*fogLift;',
+ 'col=mix(col,fogTint,mist);}',
  ].join('\n'));
 export function createPipeline(T,renderer,scene,camera){
  let width=0,height=0,beauty,combined,aaTarget,aoTarget,pyramid=[],smaa,output,analogOutput,ao,downMat,mixMat,cinematicMat,quad,screen,screenCamera;
@@ -77,14 +84,16 @@ export function createPipeline(T,renderer,scene,camera){
    }
    ao.render(renderer,aoTarget,beauty);src=aoTarget;
   }
-  if(cfg.blur||cfg.bloom||cfg.grade||cfg.halation||cfg.micro||cfg.paint){
+  if(cfg.blur||cfg.bloom||cfg.grade||cfg.halation||cfg.micro||cfg.fogLift){
    let previous=src;
    for(const r of pyramid){downMat.uniforms.source.value=previous.texture;downMat.uniforms.pixel.value.set(1/previous.width,1/previous.height);pass(downMat,r);previous=r;}
    let material=mixMat;
    if(cfg.finish){
-    if(!cinematicMat){const u=T.UniformsUtils.clone(mixMat.uniforms);for(const k of ['halation','micro','paint','foreground'])u[k]={value:0};cinematicMat=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:cinematicComposite,uniforms:u,depthTest:false,depthWrite:false,toneMapped:false});}
+    if(!cinematicMat){const u=T.UniformsUtils.clone(mixMat.uniforms);for(const k of ['halation','micro','fogLift','groundY'])u[k]={value:0};u.invProjection={value:new T.Matrix4()};u.cameraWorld={value:new T.Matrix4()};u.fogTint={value:new T.Color()};cinematicMat=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:cinematicComposite,uniforms:u,depthTest:false,depthWrite:false,toneMapped:false});}
     material=cinematicMat;
-    for(const k of ['halation','micro','paint','foreground'])material.uniforms[k].value=cfg[k]||0;
+    for(const k of ['halation','micro','fogLift','groundY'])material.uniforms[k].value=cfg[k]||0;
+    material.uniforms.invProjection.value.copy(camera.projectionMatrixInverse);material.uniforms.cameraWorld.value.copy(camera.matrixWorld);
+    if(scene.fog?.color)material.uniforms.fogTint.value.copy(scene.fog.color);else material.uniforms.fogLift.value=0;
    }
    const u=material.uniforms;
    u.sharp.value=src.texture;u.soft.value=pyramid[0].texture;u.medium.value=pyramid[1].texture;u.wide.value=pyramid[2].texture;u.depth.value=beauty.depthTexture;
