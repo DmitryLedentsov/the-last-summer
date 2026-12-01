@@ -1,6 +1,6 @@
 import {SMAAPass} from 'three/addons/postprocessing/SMAAPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {createAnalogOutput} from './analog_output.js?v=082';
+import {createAnalogOutput} from './analog_output.js?v=083';
 import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 // Downsampled blur pyramid inspired by Ballistica. The sharp beauty buffer is retained.
 const vertex='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
@@ -20,8 +20,25 @@ const composite=[
  'float v=smoothstep(.25,.72,length((vUv-.5)*vec2(1.,.85)));',
  'col=mix(col,col*vec3(.98,1.01,1.045),grade)*(1.-.12*v*grade);gl_FragColor=vec4(col,1.);}'
 ].join('\n');
+// Opt-in optics reuse the same half/quarter/eighth-resolution buffers.
+// Legacy compiles its original shader unchanged.
+const cinematicComposite=composite
+ .replace('amount,glow,grade;','amount,glow,grade,halation,micro,paint,foreground;')
+ .replace('float b=smoothstep(focusEnd,blurEnd,z)*amount;','float b=max(smoothstep(focusEnd,blurEnd,z)*amount,foreground>0.0?(1.0-smoothstep(foreground*.35,foreground,z))*.62:0.0);')
+ .replace('vec3 col=mix(c,blurred,clamp(b,0.,1.));',[
+ 'vec3 col=mix(c,blurred,clamp(b,0.,1.));',
+ 'float edge=length(c-s);',
+ // Flatten tiny texture fluctuations, not geometry edges; sharpen existing PSX details elsewhere.
+ 'col=mix(col,s,paint*(1.0-smoothstep(.025,.20,edge))*(1.0-b));',
+ 'col=max(vec3(0.),col+clamp(c-s,vec3(-.18),vec3(.18))*micro*(1.0-b));',
+ 'float broad=dot(w,vec3(.2126,.7152,.0722));',
+ 'float local=dot(c,vec3(.2126,.7152,.0722));',
+ // Warm spill from neighboring highlights with no additional buffer or texture sample.
+ 'float spill=max(0.0,broad-local)*smoothstep(.22,.85,broad);',
+ 'col+=vec3(1.0,.48,.21)*spill*halation;'
+ ].join('\n'));
 export function createPipeline(T,renderer,scene,camera){
- let width=0,height=0,beauty,combined,aaTarget,aoTarget,pyramid=[],smaa,output,analogOutput,ao,downMat,mixMat,quad,screen,screenCamera;
+ let width=0,height=0,beauty,combined,aaTarget,aoTarget,pyramid=[],smaa,output,analogOutput,ao,downMat,mixMat,cinematicMat,quad,screen,screenCamera;
  const hdr=renderer.extensions.has('EXT_color_buffer_float');
  function target(w,h,depth=false){
   const r=new T.WebGLRenderTarget(w,h,{type:hdr?T.HalfFloatType:T.UnsignedByteType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:depth,stencilBuffer:false});
@@ -29,9 +46,9 @@ export function createPipeline(T,renderer,scene,camera){
   return r;
  }
  function dispose(){
-  ao?.dispose();smaa?.dispose();output?.dispose();analogOutput?.dispose();downMat?.dispose();mixMat?.dispose();quad?.geometry.dispose();
+  if(ao){ao.gtaoMaterial.dispose();ao.blendMaterial.dispose();ao.dispose();}smaa?.dispose();output?.dispose();analogOutput?.dispose();downMat?.dispose();mixMat?.dispose();cinematicMat?.dispose();quad?.geometry.dispose();
   for(const r of [beauty,combined,aaTarget,aoTarget,...pyramid])r?.dispose();
-  beauty=combined=aaTarget=aoTarget=smaa=output=analogOutput=ao=downMat=mixMat=quad=screen=screenCamera=null;pyramid=[];width=height=0;
+  beauty=combined=aaTarget=aoTarget=smaa=output=analogOutput=ao=downMat=mixMat=cinematicMat=quad=screen=screenCamera=null;pyramid=[];width=height=0;
  }
  function init(w,h){
   if(beauty&&width===w&&height===h)return;
@@ -54,22 +71,29 @@ export function createPipeline(T,renderer,scene,camera){
    if(!ao){
     const aw=Math.max(1,Math.floor(w/2)),ah=Math.max(1,Math.floor(h/2));
     ao=new GTAOPass(scene,camera,aw,ah);ao.setGBuffer(beauty.depthTexture);
-    ao.updateGtaoMaterial({radius:.45,distanceExponent:1.5,thickness:.35,distanceFallOff:1,scale:1,samples:8,screenSpaceRadius:false});
-    ao.blendIntensity=.55;aoTarget=target(w,h);
+    ao.updateGtaoMaterial({radius:.65,distanceExponent:1.5,thickness:.35,distanceFallOff:1,scale:1,samples:8,screenSpaceRadius:false});
+    ao.updatePdMaterial({samples:8,radius:4});
+    ao.blendIntensity=.65;aoTarget=target(w,h);
    }
    ao.render(renderer,aoTarget,beauty);src=aoTarget;
   }
-  if(cfg.blur||cfg.bloom||cfg.grade){
+  if(cfg.blur||cfg.bloom||cfg.grade||cfg.halation||cfg.micro||cfg.paint){
    let previous=src;
    for(const r of pyramid){downMat.uniforms.source.value=previous.texture;downMat.uniforms.pixel.value.set(1/previous.width,1/previous.height);pass(downMat,r);previous=r;}
-   const u=mixMat.uniforms;
+   let material=mixMat;
+   if(cfg.finish){
+    if(!cinematicMat){const u=T.UniformsUtils.clone(mixMat.uniforms);for(const k of ['halation','micro','paint','foreground'])u[k]={value:0};cinematicMat=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:cinematicComposite,uniforms:u,depthTest:false,depthWrite:false,toneMapped:false});}
+    material=cinematicMat;
+    for(const k of ['halation','micro','paint','foreground'])material.uniforms[k].value=cfg[k]||0;
+   }
+   const u=material.uniforms;
    u.sharp.value=src.texture;u.soft.value=pyramid[0].texture;u.medium.value=pyramid[1].texture;u.wide.value=pyramid[2].texture;u.depth.value=beauty.depthTexture;
    u.nearPlane.value=camera.near;u.farPlane.value=camera.far;u.focusEnd.value=cfg.near;u.blurEnd.value=cfg.far;u.amount.value=cfg.blur;u.glow.value=hdr?cfg.bloom:0;u.grade.value=cfg.grade;
-   pass(mixMat,combined);src=combined;
+   pass(material,combined);src=combined;
   }
   if(cfg.aa){if(!smaa)smaa=new SMAAPass(w,h);if(smaa.areaTexture.image?.complete&&smaa.searchTexture.image?.complete&&smaa.areaTexture.image.naturalWidth&&smaa.searchTexture.image.naturalWidth){smaa.render(renderer,aaTarget,src);src=aaTarget;}}
-  if(cfg.analog){
-   if(!analogOutput)analogOutput=createAnalogOutput(T,OutputPass);
+  if(cfg.finish){
+   if(!analogOutput)analogOutput=createAnalogOutput(T,OutputPass,cfg.finish);
    analogOutput.render(renderer,null,src);
   }else output.render(renderer,null,src);
  }

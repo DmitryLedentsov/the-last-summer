@@ -1,6 +1,6 @@
 import './asset-cache.js?v=081';
 import {MAPS,resolveMap,populationFor} from './map_registry.js?v=071';
-import {startSurvival} from './survival_combat.js?v=082';
+import {startSurvival} from './survival_combat.js?v=083';
 const params=new URLSearchParams(location.search),id=resolveMap(params.get('map')||params.get('level')),map=MAPS[id];
 const loaders={swamp:()=>import('./swamp_microdistrict.js?v=081'),hillside:()=>import('./forest_outskirts.js?v=081'),forest:()=>import('./survival_map.js?v=081'),panel:()=>import('./landscape_panel.js?v=081'),landscape:()=>import('./landscape.js?v=081'),courtyard:()=>import('./game.js?v=081'),mindbreak:()=>import('./mindbreak.js?v=081')};
 const {world}=await loaders[map.builder]();

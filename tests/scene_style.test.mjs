@@ -24,7 +24,7 @@ const originalGeometry=terrain.geometry;
 const originalAttributes=terrain.geometry.attributes;
 const looks=createSceneStyles(T,{scene,renderer,sun,actors:[],height:()=>0});
 const baseline={sunIntensity:2.15,hemiIntensity:1.55,fogDensity:.0105,exposure:1.15};
-for(let i=0;i<5;i++)for(const style of ['DIORAMA LEGACY','DIORAMA LEGACY CLEAR','DIORAMA LEGACY SOFT','DIORAMA LEGACY VOLUME','DIORAMA LEGACY AIR','DIORAMA ANALOG','RETRO']){
+for(let i=0;i<5;i++)for(const style of ['DIORAMA LEGACY','DIORAMA LEGACY CLEAR','DIORAMA LEGACY SOFT','DIORAMA LEGACY VOLUME','DIORAMA LEGACY AIR','DIORAMA NOIR','DIORAMA 35MM','DIORAMA PAINTED','RETRO']){
  looks.apply(style);looks.update();
  for(let j=0;j<originalMaterials.length;j++)assert.equal(scene.children[j].material,originalMaterials[j]);
  assert.equal(terrain.geometry,originalGeometry);assert.equal(terrain.geometry.attributes,originalAttributes);
@@ -36,12 +36,15 @@ for(let i=0;i<5;i++)for(const style of ['DIORAMA LEGACY','DIORAMA LEGACY CLEAR',
  assert.equal(sun.color.value,0xffba87);assert.equal(hemi.color.value,0xe0c0cf);assert.equal(hemi.groundColor.value,0x857858);
  const expected=lightingForStyle(baseline,style);
  assert.equal(sun.intensity,expected.sunIntensity);assert.equal(hemi.intensity,expected.hemiIntensity);
- assert.equal(scene.fog.density,expected.fogDensity);assert.equal(renderer.toneMappingExposure,1.15);assert.equal(renderer.toneMapping,4);
+ assert.equal(scene.fog.density,expected.fogDensity);assert.equal(renderer.toneMappingExposure,expected.exposure);assert.equal(renderer.toneMapping,4);
  if(style==='RETRO'){assert.equal(scene.fog,fog);assert.equal(sun.intensity,2.15);assert.equal(hemi.intensity,1.55);}
 }
 console.log('PASS repeated style changes preserve all materials, terrain shader, textures, geometry, baseline light colors and exact Retro restoration');
 
-for(const name of Object.keys(LIGHT_PROFILES).filter(n=>n.startsWith('DIORAMA'))){const p=LIGHT_PROFILES[name],l=LIGHT_PROFILES['DIORAMA LEGACY'];assert.equal(p.sun,l.sun);assert.equal(p.fill,l.fill);assert.equal(p.exposure,l.exposure);}
+for(const name of Object.keys(LIGHT_PROFILES).filter(n=>n.startsWith('DIORAMA LEGACY'))){const p=LIGHT_PROFILES[name],l=LIGHT_PROFILES['DIORAMA LEGACY'];assert.equal(p.sun,l.sun);assert.equal(p.fill,l.fill);assert.equal(p.exposure,l.exposure);}
 
 for(const p of Object.values(LIGHT_PROFILES))assert.equal(p.contact,0);
 const before=scene.children.length;const noContact=createSceneStyles(T,{scene,renderer,sun,actors:[{alive:true,root:{}}],height:()=>0});noContact.apply('DIORAMA LEGACY');noContact.update();assert.equal(scene.children.length,before);
+
+assert.ok(LIGHT_PROFILES['DIORAMA NOIR'].fill<LIGHT_PROFILES['DIORAMA LEGACY'].fill);
+assert.ok(LIGHT_PROFILES['DIORAMA NOIR'].sun>LIGHT_PROFILES['DIORAMA LEGACY'].sun);

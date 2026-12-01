@@ -1,5 +1,5 @@
 // Legacy is a frozen v0.5.2 reference; all experimental looks preserve authored assets.
-// Legacy variants retain the frozen v0.5.2 renderer; Analog uses the same scene and optical pipeline.
+// Legacy variants retain the frozen v0.5.2 renderer; new looks are opt-in.
 // Every variation is an explicit delta over the original v0.5.2 Diorama.
 export const LEGACY_STYLE=Object.freeze({name:'DIORAMA LEGACY',retro:false,blur:1,bloom:0,grade:0,legacy:true,nearOffset:0,farOffset:0});
 const variation=(name,delta)=>Object.freeze({...LEGACY_STYLE,...delta,name});
@@ -10,7 +10,9 @@ export const STYLES=Object.freeze([
  variation('DIORAMA LEGACY SOFT',{bloom:.12}),
  variation('DIORAMA LEGACY VOLUME',{}),
  variation('DIORAMA LEGACY AIR',{}),
- variation('DIORAMA ANALOG',{analog:true})
+ variation('DIORAMA NOIR',{finish:'noir',blur:.92,glow:.17,micro:.18,ao:true}),
+ variation('DIORAMA 35MM',{finish:'film',blur:1.16,nearOffset:-5,farOffset:-12,glow:.39,micro:.08}),
+ variation('DIORAMA PAINTED',{finish:'paint',blur:.78,glow:.09,micro:.24})
 ]);
 export const QUALITIES=Object.freeze([
  {name:'LOW',scale:.7,shadow:512,aa:0,blur:0,bloom:0,anisotropy:2,dpr:1},
@@ -22,8 +24,8 @@ export function graphicsSettings(styleIndex,qualityIndex,{mode=1,zoom=false}={})
  const s=STYLES[styleIndex],q=QUALITIES[qualityIndex],top=mode===2;
  return {s,q,legacy:!!s.legacy,scale:s.retro?[.5,.65,.8,1][qualityIndex]:q.scale,
   aa:s.retro?0:q.aa,blur:Math.min(1,s.blur*q.blur*(top?1.25:zoom?.35:.85)),
-  bloom:s.analog?(qualityIndex===0?0:.12+q.bloom*.10):s.bloom*q.bloom,grade:q.aa?s.grade:0,ao:false,
-  ...(s.analog?{analog:true}:{}),
+  bloom:s.bloom*q.bloom,grade:q.aa?s.grade:0,ao:!!s.ao&&qualityIndex>=1,
+  ...(s.finish?{finish:s.finish,halation:qualityIndex>0?s.glow:0,micro:qualityIndex>0?s.micro:0,paint:qualityIndex>0&&s.finish==='paint'?.42:0,foreground:qualityIndex>0&&s.finish==='film'&&!top&&!zoom?2.8:0}:{}),
   near:(top?23:zoom?42:25)+(s.nearOffset||0),far:(top?53:zoom?115:85)+(s.farOffset||0),
   lens:1};
 }

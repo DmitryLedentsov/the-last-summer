@@ -1,10 +1,10 @@
 import {createTerrainLOD} from './terrain_lod.js?v=081';
 import {createLightBudget} from './light_budget.js?v=081';
-import {createSceneStyles} from './scene_style.js?v=082';
-import {createPipeline} from './graphics_pipeline_legacy.js?v=082';
+import {createSceneStyles} from './scene_style.js?v=083';
+import {createPipeline} from './graphics_pipeline_legacy.js?v=083';
 import {createLocalShadows} from './local_shadows.js?v=069';
-import {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles,normalizeGraphics,DEFAULT_GRAPHICS} from './graphics_settings.js?v=082';
-export {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles} from './graphics_settings.js?v=082';
+import {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles,normalizeGraphics,DEFAULT_GRAPHICS} from './graphics_settings.js?v=083';
+export {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles} from './graphics_settings.js?v=083';
 export function createGraphics(T,{renderer,scene,camera,sun,terrain,actors,height,extraTextures=[],vegetation=null,vegetationOrigin=null,localShadowRadius=0,onChange=()=>{},onEffectsChange=()=>{}}){
  const key='tls.graphics.v1';let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}');}catch{}
  let {style,quality,grassDistance,simpleBlood,advancedMuzzle}=normalizeGraphics(saved),postFailed=false,appliedStyle=-1;
@@ -24,7 +24,7 @@ export function createGraphics(T,{renderer,scene,camera,sun,terrain,actors,heigh
   const ratio=Math.min(globalThis.devicePixelRatio||1,cfg.s.retro?1:cfg.q.dpr)*cfg.scale;
   renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);
  }
- function label(){return STYLES[style].name+' / '+QUALITIES[quality].name+(postFailed&&!STYLES[style].retro&&(quality>0||STYLES[style].analog)?' · FX OFF':'');}
+ function label(){return STYLES[style].name+' / '+QUALITIES[quality].name+(postFailed&&!STYLES[style].retro&&(quality>0||STYLES[style].finish)?' · FX OFF':'');}
  function apply(){
   const cfg=graphicsSettings(style,quality);postFailed=!pipeline.supported;pipeline.dispose();
   if(appliedStyle!==style){looks.apply(cfg.s.name);appliedStyle=style;}renderer.domElement.style.imageRendering=cfg.s.retro?'pixelated':'auto';
@@ -45,7 +45,7 @@ export function createGraphics(T,{renderer,scene,camera,sun,terrain,actors,heigh
   const shadowMap=renderer.shadowMap,originalShadowRender=debug&&typeof shadowMap.render==='function'?shadowMap.render:null;
   if(originalShadowRender)shadowMap.render=function(...args){const t=performance.now(),calls=renderer.info.render.calls,tri=renderer.info.render.triangles;try{return originalShadowRender.apply(this,args);}finally{shadowMs+=performance.now()-t;shadowCalls+=renderer.info.render.calls-calls;shadowTriangles+=renderer.info.render.triangles-tri;}};
   try{
-   if(postFailed||cfg.s.retro||!(cfg.aa||cfg.blur||cfg.bloom||cfg.grade||cfg.ao||cfg.analog)){
+   if(postFailed||cfg.s.retro||!(cfg.aa||cfg.blur||cfg.bloom||cfg.grade||cfg.ao||cfg.finish)){
     renderer.render(scene,camera);if(markScene)markScene(performance.now()-start);
    }else{
     renderer.getDrawingBufferSize(bufferSize);pipeline.render(cfg,bufferSize.x,bufferSize.y,markScene);
