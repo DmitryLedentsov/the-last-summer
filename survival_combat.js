@@ -19,8 +19,8 @@ import {createLegSolver} from './leg_ik.js?v=061';
 import {botAimProfile,botAimError,botReadyToShoot} from './bot_aim.js?v=079';
 import {IDLE_DELAY,idleActivity,advanceIdle,makeQuietIdle} from './idle_animation.js?v=079';
 import {weaponPoseState,boundedAim,poseReach,reloadMotion} from './weapon_pose.js?v=073';
-import {createGraphicsMenu} from './graphics_menu.js?v=085';
-import {createGraphics} from './graphics_presets.js?v=085';
+import {createGraphicsMenu} from './graphics_menu.js?v=086';
+import {createGraphics} from './graphics_presets.js?v=086';
 import {createRenderPose} from './render_pose.js?v=048';
 import {createTouchControls,mergeMotion} from './touch_controls.js?v=081';
 
