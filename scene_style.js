@@ -8,7 +8,9 @@ export const LIGHT_PROFILES=Object.freeze({
  'DIORAMA LEGACY SOFT':legacy,
  'DIORAMA LEGACY VOLUME':Object.freeze({...legacy,contact:0}),
  'DIORAMA LEGACY AIR':Object.freeze({...legacy,fog:.52}),
- 'SOVIET DIORAMA':Object.freeze({...legacy,sun:.91,fill:.82,fog:.90,exposure:.93})
+ 'DIORAMA LIGHT':legacy,
+ 'DIORAMA MACRO':legacy,
+ 'DIORAMA RELIEF':legacy
 });
 export function lightingForStyle(original,style){
  const p=LIGHT_PROFILES[style];if(!p)throw new Error('Unknown graphics style: '+style);

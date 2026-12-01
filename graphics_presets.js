@@ -1,11 +1,11 @@
 import {createTerrainLOD} from './terrain_lod.js?v=081';
 import {createLightBudget} from './light_budget.js?v=081';
-import {createSovietMaterials} from './soviet_materials.js?v=084';
-import {createSceneStyles} from './scene_style.js?v=084';
-import {createPipeline} from './graphics_pipeline_legacy.js?v=084';
+import {createReliefMaterials} from './relief_materials.js?v=085';
+import {createSceneStyles} from './scene_style.js?v=085';
+import {createPipeline} from './graphics_pipeline_legacy.js?v=085';
 import {createLocalShadows} from './local_shadows.js?v=069';
-import {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles,normalizeGraphics,DEFAULT_GRAPHICS} from './graphics_settings.js?v=084';
-export {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles} from './graphics_settings.js?v=084';
+import {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles,normalizeGraphics,DEFAULT_GRAPHICS} from './graphics_settings.js?v=085';
+export {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles} from './graphics_settings.js?v=085';
 export function createGraphics(T,{renderer,scene,camera,sun,terrain,actors,height,extraTextures=[],vegetation=null,vegetationOrigin=null,localShadowRadius=0,onChange=()=>{},onEffectsChange=()=>{}}){
  const key='tls.graphics.v1';let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}');}catch{}
  let {style,quality,grassDistance,simpleBlood,advancedMuzzle}=normalizeGraphics(saved),postFailed=false,appliedStyle=-1;
@@ -16,9 +16,9 @@ export function createGraphics(T,{renderer,scene,camera,sun,terrain,actors,heigh
  const requestedQuality=QUALITIES.findIndex(q=>q.name===query.get('quality')?.toUpperCase());
  if(requestedStyle>=0)style=requestedStyle;if(requestedQuality>=0)quality=requestedQuality;
  if(query.has('grass'))grassDistance=normalizeGraphics({grassDistance:Number(query.get('grass'))}).grassDistance;
- const bufferSize=new T.Vector2(),applyTextures=createTextureProfiles(T,collectTextures(scene,extraTextures),renderer.capabilities.getMaxAnisotropy());
+ const focusPoint=new T.Vector3(),bufferSize=new T.Vector2(),applyTextures=createTextureProfiles(T,collectTextures(scene,extraTextures),renderer.capabilities.getMaxAnisotropy());
  const looks=createSceneStyles(T,{scene,renderer,sun,actors,height});
- const sovietMaterials=createSovietMaterials(scene,terrain,actors);
+ const reliefMaterials=createReliefMaterials(scene,terrain,actors);
  const pipeline=createPipeline(T,renderer,scene,camera),localShadows=localShadowRadius?createLocalShadows(T,scene,sun,localShadowRadius):null;
  const terrainLOD=createTerrainLOD(T,scene,terrain),lightBudget=createLightBudget(T,scene);let renderStats=null,lastShadow=-Infinity;renderer.shadowMap.autoUpdate=false;
  function resize(){
@@ -26,11 +26,11 @@ export function createGraphics(T,{renderer,scene,camera,sun,terrain,actors,heigh
   const ratio=Math.min(globalThis.devicePixelRatio||1,cfg.s.retro?1:cfg.q.dpr)*cfg.scale;
   renderer.setPixelRatio(ratio);renderer.setSize(innerWidth,innerHeight);
  }
- function label(){return STYLES[style].name+' / '+QUALITIES[quality].name+(postFailed&&!STYLES[style].retro&&(quality>0||STYLES[style].finish)?' · FX OFF':'');}
+ function label(){return STYLES[style].name+' / '+QUALITIES[quality].name+(postFailed&&!STYLES[style].retro&&quality>0?' · FX OFF':'');}
  function apply(){
   const cfg=graphicsSettings(style,quality);postFailed=!pipeline.supported;pipeline.dispose();
-  if(appliedStyle!==style){looks.apply(cfg.s.name);sovietMaterials.setEnabled(cfg.finish==='soviet');appliedStyle=style;}renderer.domElement.style.imageRendering=cfg.s.retro?'pixelated':'auto';
-  applyTextures(cfg.s.retro,cfg.q.anisotropy,cfg.finish==='soviet');
+  if(appliedStyle!==style){looks.apply(cfg.s.name);reliefMaterials.setEnabled(cfg.effect==='relief');appliedStyle=style;}renderer.domElement.style.imageRendering=cfg.s.retro?'pixelated':'auto';
+  applyTextures(cfg.s.retro,cfg.q.anisotropy);
   const shadow=Math.min(cfg.q.shadow,renderer.capabilities.maxTextureSize);
   if(sun.shadow.mapSize.x!==shadow){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(shadow,shadow);}
   renderer.shadowMap.needsUpdate=true;resize();onChange(label());
@@ -47,10 +47,11 @@ export function createGraphics(T,{renderer,scene,camera,sun,terrain,actors,heigh
   const shadowMap=renderer.shadowMap,originalShadowRender=debug&&typeof shadowMap.render==='function'?shadowMap.render:null;
   if(originalShadowRender)shadowMap.render=function(...args){const t=performance.now(),calls=renderer.info.render.calls,tri=renderer.info.render.triangles;try{return originalShadowRender.apply(this,args);}finally{shadowMs+=performance.now()-t;shadowCalls+=renderer.info.render.calls-calls;shadowTriangles+=renderer.info.render.triangles-tri;}};
   try{
-   if(postFailed||cfg.s.retro||!(cfg.aa||cfg.blur||cfg.bloom||cfg.grade||cfg.ao||cfg.finish)){
+   if(postFailed||cfg.s.retro||!(cfg.aa||cfg.blur||cfg.bloom||cfg.grade||cfg.ao||cfg.shafts||cfg.macro)){
     renderer.render(scene,camera);if(markScene)markScene(performance.now()-start);
    }else{
-    renderer.getDrawingBufferSize(bufferSize);if(cfg.finish==='soviet'){const origin=vegetationOrigin||camera.position;const y=height?.(origin.x,origin.z);cfg.groundY=Number.isFinite(y)?y:origin.y;}
+    renderer.getDrawingBufferSize(bufferSize);
+    if(cfg.macro){const origin=vegetationOrigin||camera.position;cfg.focusDepth=Math.max(.5,-focusPoint.copy(origin).applyMatrix4(camera.matrixWorldInverse).z+(mode===2?0:.3));}
     pipeline.render(cfg,bufferSize.x,bufferSize.y,markScene);
    }
   }catch(error){if(postFailed||cfg.s.retro)throw error;console.warn('Graphics pipeline disabled:',error);postFailed=true;onChange(label());renderer.setRenderTarget(null);renderer.info.reset();const fallback=debug?performance.now():0;renderer.render(scene,camera);if(markScene)markScene(performance.now()-fallback);}
@@ -67,5 +68,5 @@ export function createGraphics(T,{renderer,scene,camera,sun,terrain,actors,heigh
  function setAdvancedMuzzle(value){advancedMuzzle=!!value;onEffectsChange(preferences());persist();}
  function resetPreferences(){({style,quality,grassDistance,simpleBlood,advancedMuzzle}=DEFAULT_GRAPHICS);apply();onEffectsChange(preferences());persist();}
  apply();onEffectsChange(preferences());
- return {render,diagnostics,resize,dispose(){sovietMaterials.dispose();pipeline.dispose();terrainLOD?.dispose();lightBudget?.dispose();renderer.shadowMap.autoUpdate=true;},setQuality,setStyle,setGrassDistance,setSimpleBlood,setAdvancedMuzzle,cycleQuality,cycleStyle,preferences,resetPreferences,hasVegetation:!!vegetation,explicitQuality:requestedQuality>=0,get overheadLens(){return STYLES[style].lens||1;},get label(){return label();}};
+ return {render,diagnostics,resize,dispose(){reliefMaterials.dispose();pipeline.dispose();terrainLOD?.dispose();lightBudget?.dispose();renderer.shadowMap.autoUpdate=true;},setQuality,setStyle,setGrassDistance,setSimpleBlood,setAdvancedMuzzle,cycleQuality,cycleStyle,preferences,resetPreferences,hasVegetation:!!vegetation,explicitQuality:requestedQuality>=0,get overheadLens(){return STYLES[style].lens||1;},get label(){return label();}};
 }

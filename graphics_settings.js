@@ -10,7 +10,9 @@ export const STYLES=Object.freeze([
  variation('DIORAMA LEGACY SOFT',{bloom:.12}),
  variation('DIORAMA LEGACY VOLUME',{}),
  variation('DIORAMA LEGACY AIR',{}),
- variation('SOVIET DIORAMA',{finish:'soviet',blur:.90,nearOffset:0,farOffset:5})
+ variation('DIORAMA LIGHT',{effect:'light'}),
+ variation('DIORAMA MACRO',{effect:'macro'}),
+ variation('DIORAMA RELIEF',{effect:'relief'})
 ]);
 export const QUALITIES=Object.freeze([
  {name:'LOW',scale:.7,shadow:512,aa:0,blur:0,bloom:0,anisotropy:2,dpr:1},
@@ -22,8 +24,8 @@ export function graphicsSettings(styleIndex,qualityIndex,{mode=1,zoom=false}={})
  const s=STYLES[styleIndex],q=QUALITIES[qualityIndex],top=mode===2;
  return {s,q,legacy:!!s.legacy,scale:s.retro?[.5,.65,.8,1][qualityIndex]:q.scale,
   aa:s.retro?0:q.aa,blur:Math.min(1,s.blur*q.blur*(top?1.25:zoom?.35:.85)),
-  bloom:s.bloom*q.bloom,grade:q.aa?s.grade:0,ao:false,
-  ...(s.finish?{finish:s.finish,halation:qualityIndex>1?.045:0,micro:qualityIndex>0?.09:0,fogLift:qualityIndex>0?.44:0}:{}),
+  bloom:s.bloom*q.bloom,grade:q.aa?s.grade:0,ao:s.effect==='light'&&qualityIndex>0,
+  ...(s.effect?{effect:s.effect,shafts:s.effect==='light'&&qualityIndex>0?.085:0,macro:s.effect==='macro'&&qualityIndex>0?(zoom?.25:top?.80:.68):0}:{}),
   near:(top?23:zoom?42:25)+(s.nearOffset||0),far:(top?53:zoom?115:85)+(s.farOffset||0),
   lens:1};
 }
@@ -43,11 +45,10 @@ export function collectTextures(scene,extras=[]){
 }
 export function createTextureProfiles(T,textures,maxAnisotropy){
  const original=new Map([...textures].map(t=>[t,{magFilter:t.magFilter,minFilter:t.minFilter,anisotropy:t.anisotropy}]));
- return (retro,anisotropy,soviet=false)=>{
+ return (retro,anisotropy)=>{
   for(const [t,o] of original){
    const pixel=retro||t.userData?.lockPixelFilter;
-   const sourcePixel=soviet&&o.magFilter===T.NearestFilter;
-   const mag=pixel||sourcePixel?o.magFilter:T.LinearFilter;
+   const mag=pixel?o.magFilter:T.LinearFilter;
    const min=pixel?o.minFilter:(!t.generateMipmaps&&!(t.mipmaps?.length)?T.LinearFilter:T.LinearMipmapLinearFilter);
    const aniso=pixel?o.anisotropy:Math.min(maxAnisotropy,anisotropy);
    if(t.magFilter!==mag||t.minFilter!==min||t.anisotropy!==aniso){
@@ -59,4 +60,4 @@ export function createTextureProfiles(T,textures,maxAnisotropy){
 
 
 export const DEFAULT_GRAPHICS=Object.freeze({style:1,quality:1,grassDistance:52,simpleBlood:false,advancedMuzzle:true});
-export function normalizeGraphics(input={}){const bounded=(x,n,d)=>Number.isInteger(x)&&x>=0&&x<n?x:d;return {style:input?.style===7||input?.style===8?6:bounded(input?.style,STYLES.length,DEFAULT_GRAPHICS.style),quality:bounded(input?.quality,QUALITIES.length,DEFAULT_GRAPHICS.quality),grassDistance:Number.isFinite(input?.grassDistance)?Math.max(15,Math.min(80,Math.round(input.grassDistance))):DEFAULT_GRAPHICS.grassDistance,simpleBlood:typeof input?.simpleBlood==='boolean'?input.simpleBlood:DEFAULT_GRAPHICS.simpleBlood,advancedMuzzle:typeof input?.advancedMuzzle==='boolean'?input.advancedMuzzle:DEFAULT_GRAPHICS.advancedMuzzle};}
+export function normalizeGraphics(input={}){const bounded=(x,n,d)=>Number.isInteger(x)&&x>=0&&x<n?x:d;return {style:bounded(input?.style,STYLES.length,DEFAULT_GRAPHICS.style),quality:bounded(input?.quality,QUALITIES.length,DEFAULT_GRAPHICS.quality),grassDistance:Number.isFinite(input?.grassDistance)?Math.max(15,Math.min(80,Math.round(input.grassDistance))):DEFAULT_GRAPHICS.grassDistance,simpleBlood:typeof input?.simpleBlood==='boolean'?input.simpleBlood:DEFAULT_GRAPHICS.simpleBlood,advancedMuzzle:typeof input?.advancedMuzzle==='boolean'?input.advancedMuzzle:DEFAULT_GRAPHICS.advancedMuzzle};}
