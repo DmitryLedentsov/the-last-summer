@@ -1,3 +1,4 @@
+import {createPropCollisionBuilder} from './prop_collision.js?v=089';
 import {createVegetationSystem} from './vegetation_system.js?v=081';
 import * as THREE from 'three';
 import {collectWoodTriangles,combatTreeCollider,hitsCollider} from './tree_collision.js?v=061';
@@ -152,6 +153,7 @@ if(level.sceneType==='yard'){
 }
 
 const trees=['PSX_Tree1','PSX_Tree2','PSX_Tree3','PSX_Tree4'].map(n=>template(forest,n,8));
+const propCollision=createPropCollisionBuilder(THREE,height);
 const treePoints=trees.map(()=>[]),treeCenters=[],treeFeet=trees.map(t=>collectWoodTriangles(THREE,t)),treeReplacements=[];
 function plantTree(x,z,i,s){if(!trees[i]||level.reserved(x,z)||level.distance(x,z)<2.5||!free(x,z,1.0)||Math.hypot(x-level.spawn[0],z-level.spawn[1])<4||treeCenters.some(p=>Math.hypot(x-p[0],z-p[1])<2.4))return false;const a=rnd()*Math.PI*2;treePoints[i].push([x,z,s,a]);treeCenters.push([x,z]);treeReplacements.push([colliders.length,combatTreeCollider(treeFeet[i],x,z,s,a,height(x,z)-.025)]);trunk(x,z,.34*s);return true;}
 const framing=level.sceneType==='yard'?[[-7,45,1,.8],[6,39,0,.75],[-5,18,2,.82],[9,-6,3,.9],[-26,-49,1,.86],[27,43,0,.8],[-21,13,2,.9],[-20,-14,1,.8]]:[[-8,27,2,.8],[18,32,0,.76],[-20,-2,3,.82],[16,-42,1,.88],[-41,17,2,.78],[61,-48,0,.83]];
@@ -198,10 +200,14 @@ for(const [key,count,min,max] of plantConfigs){const t=plantTemplates[key],point
   if(level.sceneType==='yard'&&Math.abs(x+23)<1.1&&Math.abs(z)<33)continue;
   if(level.sceneType==='outskirts'&&Math.abs(x-8)<9.5&&Math.abs(z-25)<2.25)continue;
   if(rnd()>plantChance(key,x,z))continue;
-  const s=min+(max-min)*rnd()**1.7;points.push([x,z,s,rnd()*Math.PI*2]);if(key==='bush'||key==='stump')trunk(x,z,.28*s);
+  const s=min+(max-min)*rnd()**1.7;const point=[x,z,s,rnd()*Math.PI*2];points.push(point);
+  let placeholder=null;if(key==='bush'||key==='stump'){trunk(x,z,.28*s);placeholder=colliders.at(-1);}
+  if(key==='bush')propCollision.removeReservation(placeholder);
+  else if(['rock','stone','stump'].includes(key))propCollision.queue(t,point,key==='stump'?'wood':'stone',placeholder);
 }
  if(['grass','dandelion','lavender','reed','naturegrass','plant'].includes(key))vegetation.add(t,points);else batch(t,points,['bush','rock','stump'].includes(key));}
 
+propCollision.finish(colliders);
 function batchStaticProps(){
  scene.updateMatrixWorld(true);const groups=new Map();
  scene.traverse(o=>{if(!o.isMesh||o.isInstancedMesh||Array.isArray(o.material))return;const g=o.geometry,p=g.parameters;let key,scale;

@@ -10,5 +10,5 @@ export function createSpatialGrid(cell=5,padding=.75){
   }
   return c;
  }
- return {cell,insert,at:(x,z)=>buckets.get(key(x,z))||empty,atCell:(i,j)=>buckets.get(i+':'+j)||empty};
+ return {cell,insert,clear:()=>buckets.clear(),at:(x,z)=>buckets.get(key(x,z))||empty,atCell:(i,j)=>buckets.get(i+':'+j)||empty};
 }

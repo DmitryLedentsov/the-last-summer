@@ -1,3 +1,4 @@
+import {createPropCollisionBuilder} from './prop_collision.js?v=089';
 import * as THREE from 'three';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
@@ -5,7 +6,7 @@ import {createHeightfield,buildTerrainGeometry} from './terrain.js';
 import {hitsCollider,collectWoodTriangles,combatTreeCollider} from './tree_collision.js?v=061';
 import {createVegetationSystem,seededRandom} from './vegetation_system.js?v=081';
 import {splitStaticInstances} from './duel_perf.js?v=081';
-import {createSpatialGrid} from './spatial_grid.js?v=068';
+import {createSpatialGrid} from './spatial_grid.js?v=089';
 import {createWorldData} from './world_data.js?v=068';
 import {SWAMP,WATER,HOUSES,swampHeight,roadMask,roadDistance,buildingDistance,canWade,reserve,marshCover,treeGrove} from './swamp_layout.js?v=074';
 const level=SWAMP,scene=new THREE.Scene();scene.background=new THREE.Color(0x46534c);scene.fog=new THREE.FogExp2(0x46534c,.022);
@@ -65,7 +66,7 @@ for(let i=0;i<11000&&centers.length<270;i++){
  treePoints[j].push([x,z,scale,angle]);centers.push([x,z]);add(c);
 }
 treeNames.forEach((n,i)=>batch(models[n],treePoints[i],true,true));
-const vegetation=createVegetationSystem(THREE,scene,height,{chunkSize:16}),pendingVegetation=[];
+const vegetation=createVegetationSystem(THREE,scene,height,{chunkSize:16}),pendingVegetation=[],propCollision=createPropCollisionBuilder(THREE,height,-.018);
 for(const [n,count] of [['Grass1',22000],['Grass2',15000],['Bush1',1050],['Bush2',900],['Bush3',700],['Mushroom1',260],['Mushroom2',170],['Mushroom3',140],['Rock1',120],['Rock2',90]]){
  const points=[],grass=n.startsWith('Grass'),rock=n.startsWith('Rock');
  for(let i=0;i<count*8&&points.length<count;i++){
@@ -75,8 +76,8 @@ for(const [n,count] of [['Grass1',22000],['Grass2',15000],['Bush1',1050],['Bush2
   const patch=marshCover(x,z);
   const shore=1-THREE.MathUtils.smoothstep(Math.abs(y-WATER),.08,.38),edge=1-THREE.MathUtils.smoothstep(roadDistance(x,z),2,8);
   if(decor()>(grass?Math.min(1,.025+.90*THREE.MathUtils.smoothstep(patch,.30,.78)**2+.30*shore+.15*edge):.025+.75*THREE.MathUtils.smoothstep(patch,.30,.82)**2+.14*shore))continue;
-  const scale=grass?(.75+.48*decor()+.12*shore):.72+.48*decor(),a=decor()*Math.PI*2;points.push([x,z,scale,a]);
-  if(rock)add({x,z,r:.26*scale,top:y+specs[n][1]*scale});
+  const scale=grass?(.75+.48*decor()+.12*shore):.72+.48*decor(),a=decor()*Math.PI*2;const point=[x,z,scale,a];points.push(point);
+  if(rock){add({x,z,r:.26*scale,top:y+specs[n][1]*scale});propCollision.queue(models[n],point,'stone',colliders.at(-1));}
  }
  if(rock)batch(models[n],points,true);else pendingVegetation.push([models[n],points]);
 }
@@ -88,7 +89,8 @@ for(const [x,z,a] of [[-43,70,0],[-18,58,1],[43,32,0],[43,-13,.5],[96,-61,1]]){p
 for(const [x,z,color] of [[-13,11,0x68dfae],[22,-3,0x8fa9ff],[-71,-46,0xff784d],[80,-73,0xd78bff],[-6,-75,0x8ff6f2],[15,88,0xe9ce63]]){glow(x,z,Math.max(WATER+.7,height(x,z)+.85),color,true);}
 interactions.push({x:96,z:-61,radius:4,prompt:'E — осмотреть домик',message:'В домике горит фонарь. Здесь давно никто не живёт.'},{x:-18,z:58,radius:3,prompt:'E — осмотреть дорогу',message:'Вода поднялась выше дороги. Дальше только болото.'});
 function updateEnvironment(dt,now){for(const o of glows){const t=now*.001+o.phase,pulse=.85+.15*Math.sin(t*1.7);o.m.material.opacity=pulse;if(o.light)o.light.intensity=18*pulse;}}
-const chunkedTrees=splitStaticInstances(THREE,scene,treeBatches,64),physics=createWorldData({id:'swamp',revision:'074-static',level,field,colliders});
+const chunkedTrees=splitStaticInstances(THREE,scene,treeBatches,64),physics=createWorldData({id:'swamp',revision:'089-static',level,field,colliders});
 for(const [model,points] of pendingVegetation)vegetation.add(model,points);
+propCollision.finish(colliders);grid.clear();for(const c of colliders)grid.insert(c);
 if(!free(...level.spawn,.48)||!canEnter(...level.spawn))throw Error('Swamp spawn blocked');
 export const world={THREE,scene,camera,renderer,level,height,free,canEnter,colliders,terrain,treeBatches:chunkedTrees,sun,extraTextures:Object.values(textures),interactions,vegetation,physics,localShadowRadius:36,waterLevel:WATER,updateEnvironment};
