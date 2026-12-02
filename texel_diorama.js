@@ -30,33 +30,34 @@ vec4 tlsSample(sampler2D tex,vec2 uv,vec2 dx,vec2 dy,int profile,bool cutout){
  vec2 size=max(vec2(textureSize(tex,0)),vec2(1.0));
  vec2 footprint=abs(dx*size)+abs(dy*size);
  float coverage=max(footprint.x,footprint.y);
- if(coverage>=1.3)return textureGrad(tex,uv,dx,dy);
+ // Minified surfaces keep the normal mip sample; the material palette remains coherent.
  vec2 p=uv*size-.5;
  vec2 width=clamp(footprint*.9,vec2(.08),vec2(1.0));
  vec2 edge=(floor(p)+clamp((fract(p)-.5)/width+.5,0.0,1.0)+.5)/size;
  vec2 sharpUV=mix(edge,uv,smoothstep(.45,1.30,coverage));
  vec4 c=textureGrad(tex,sharpUV,dx,dy);
  float closeUp=1.0-smoothstep(.55,1.30,coverage);
- if(cutout){
+ if(cutout&&coverage<1.3){
   // Keep the original alpha-test/depth/shadow silhouette.
   vec4 original=textureGrad(tex,uv,dx,dy);
   c.rgb=mix(original.rgb,c.rgb,smoothstep(.4,.95,original.a));
   c.a=original.a;
  }
  // A coarse mip sample approximates neighboring texel colors, not a screen blur.
- vec3 avg=textureGrad(tex,uv,vec2(1.8/size.x,0.0),vec2(0.0,1.8/size.y)).rgb;
  float y=tlsLuma(c.rgb);
- float detail=clamp((y-tlsLuma(avg))*.34,-.045,.045)*closeUp;
- float gain=clamp((y+detail)/max(y,.018),.88,1.16);
- if(y<.018)gain=1.0;
- c.rgb*=gain;
- y=tlsLuma(c.rgb);
+ if(coverage<1.3){
+  vec3 avg=textureGrad(tex,uv,vec2(1.8/size.x,0.0),vec2(0.0,1.8/size.y)).rgb;
+  float detail=clamp((y-tlsLuma(avg))*.34,-.045,.045)*closeUp;
+  float gain=clamp((y+detail)/max(y,.018),.88,1.16);
+  if(y<.018)gain=1.0;
+  c.rgb*=gain;y=tlsLuma(c.rgb);
+ }
  vec3 chroma=c.rgb-vec3(y);
  float saturation=1.04;
  if(profile==1)saturation=1.13;
  else if(profile==3||profile==4)saturation=1.09;
  else if(profile==2||profile==6)saturation=1.025;
- float mid=smoothstep(.018,.12,y)*(1.0-smoothstep(.55,.95,y))*closeUp;
+ float mid=smoothstep(.018,.12,y)*(1.0-smoothstep(.55,.95,y))*mix(.68,1.0,closeUp);
  vec3 delta=chroma*(saturation-1.0);
  if(profile==1){
   float green=smoothstep(.015,.16,c.g-max(c.r,c.b));
@@ -108,6 +109,12 @@ export function patchTexelShader(shader,profile,{cutout=false,relief=true}={}){
    tlsGradient*=${strength}*(1.0-smoothstep(7.0,24.0,length(vViewPosition)));
    tlsGradient*=min(1.0,.18/max(length(tlsGradient),.0001));
    normal=normalize(normal-tlsGradient);`);
+ }
+ if(!cutout&&['terrain','masonry','earth','wood'].includes(profile)&&fs.includes('#include <roughnessmap_fragment>')){
+  // Dry, matte micro-response only; respect authored glossy/metal materials.
+  fs=fs.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+  float tlsDryDetail=smoothstep(.08,.65,tlsLuma(diffuseColor.rgb));
+  if(roughnessFactor>.78)roughnessFactor=clamp(roughnessFactor+(tlsDryDetail-.55)*.09,.78,1.0);`);
  }
  shader.fragmentShader=fs;return true;
 }

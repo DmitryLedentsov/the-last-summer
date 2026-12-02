@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {textureProfile,patchTexelShader,reconstructAxis,createTexelDiorama} from '../texel_diorama.js';
 const prefix='#include <common>\n#include <logdepthbuf_fragment>\n',suffix='\n#include <color_fragment>\n#include <normal_fragment_maps>';
-const regular=prefix+'#include <map_fragment>'+suffix;
+const regular=prefix+'#include <map_fragment>'+suffix+'\n#include <roughnessmap_fragment>';
 test('texel interiors stay sharp and minified coordinates are unchanged',()=>{
  const size=128;
  assert.equal(reconstructAxis(4.25/size,size,.1),4.5/size);
@@ -29,7 +29,7 @@ test('original gradients and alpha; custom terrain including scaled road UV',()=
  assert.ok(terrain.fragmentShader.includes('tlsSample(trailMap,vMapUv,tlsDx,tlsDy,3,false)'));
  assert.ok(terrain.fragmentShader.includes('tlsSample(roadMap,vMapUv*0.27000,tlsDx*0.27000,tlsDy*0.27000,2,false)'));
  assert.ok(terrain.fragmentShader.includes('tlsGradient*='));
- const existingNormal={fragmentShader:regular};patchTexelShader(existingNormal,'masonry',{relief:false});assert.ok(!existingNormal.fragmentShader.includes('tlsGradient*='));
+ const existingNormal={fragmentShader:regular};patchTexelShader(existingNormal,'masonry',{relief:false});assert.ok(!existingNormal.fragmentShader.includes('tlsGradient*='));assert.ok(existingNormal.fragmentShader.includes('roughnessFactor=clamp'));
 });
 test('switching restores exact inherited hooks; shared actor material excluded',()=>{
  const proto={onBeforeCompile(){},customProgramCacheKey(){return 'base';}};
