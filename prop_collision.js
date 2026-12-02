@@ -9,7 +9,7 @@ export function solidPropCollider(triangles,[x,z,s,a],baseY,surface='stone'){
  const move=treeCollider(foot,x,z,s,a),raySlices=[];
  // Clip to the actual model top, with small height bands. No default 1.3m cylinder.
  for(let lo=min;lo<max-1e-8;lo+=.20){const hi=Math.min(max,lo+.20),hull=trunkBandFootprint(triangles,lo/s,hi/s);if(hull)raySlices.push({...treeCollider(hull,x,z,s,a),bottom:baseY+lo,top:baseY+hi});}
- const bounds=[move,...raySlices];return {...move,surface,raySlices,rayBounds:{x0:Math.min(...bounds.map(c=>c.x0)),x1:Math.max(...bounds.map(c=>c.x1)),z0:Math.min(...bounds.map(c=>c.z0)),z1:Math.max(...bounds.map(c=>c.z1))}};
+ const bounds=[move,...raySlices];return {...move,surface:surface==='stone'?'concrete':surface,raySlices,rayBounds:{x0:Math.min(...bounds.map(c=>c.x0)),x1:Math.max(...bounds.map(c=>c.x1)),z0:Math.min(...bounds.map(c=>c.z0)),z1:Math.max(...bounds.map(c=>c.z1))}};
 }
 // Preserve the procedural placement seed and old exclusion rules until all decoration is placed.
 // Replace temporary reservations only after generation; no render LOD affects these shapes.

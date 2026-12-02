@@ -1,7 +1,7 @@
 name: Client runtime
 on:
   push:
-    branches: [master, work-081-client-stabilization]
+    branches: [master, 'work-*']
   workflow_dispatch:
 permissions:
   contents: read
