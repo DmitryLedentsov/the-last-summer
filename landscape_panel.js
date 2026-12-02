@@ -69,7 +69,7 @@ const stone=new THREE.MeshStandardMaterial({color:0xa2a097,map:stoneTex||null,ro
 const timber=new THREE.MeshStandardMaterial({color:0x7c6b54,map:woodTex||null,roughness:1});
 const planks=new THREE.MeshStandardMaterial({color:0x938677,map:plankTex||null,roughness:1});
 const iron=new THREE.MeshStandardMaterial({color:0x565c59,roughness:1});
-const concrete=new THREE.MeshStandardMaterial({color:0xb0ada6,map:stoneTex||null,roughness:1});
+const concrete=new THREE.MeshStandardMaterial({color:0xb0ada6,map:stoneTex||null,roughness:1});concrete.userData.wetSurface='masonry';
 const dark=new THREE.MeshStandardMaterial({color:0x343a35,roughness:1});
 const rusty=new THREE.MeshStandardMaterial({color:0x6d4f44,roughness:.95});
 const fadedBlue=new THREE.MeshStandardMaterial({color:0x6a7b83,roughness:1});
@@ -77,7 +77,7 @@ const fadedRed=new THREE.MeshStandardMaterial({color:0x875853,roughness:1});
 
 function board(x,z,a,text,sub,msg){const g=new THREE.Group(),m=new THREE.MeshStandardMaterial({map:labelTexture(text,sub),roughness:1});box(.12,1.85,.12,timber,0,.925,0,g);box(1.8,.88,.08,m,0,1.68,0,g);groundPlace(g,x,z,a);trunk(x,z,.12);interactions.push({x,z,prompt:'E — прочитать',message:msg});}
 function bench(x,z,a){const g=new THREE.Group();for(const xx of [-.85,.85]){box(.12,.5,.5,iron,xx,.25,0,g);box(.08,.85,.08,iron,xx,.48,-.22,g);}for(let i=0;i<3;i++)box(2.1,.06,.15,planks,0,.52,-.18+i*.17,g);for(let i=0;i<2;i++)box(2.1,.15,.06,planks,0,.75+i*.17,-.23,g);groundPlace(g,x,z,a);aabb(g);interactions.push({x,z,message:'Сырая древесина пахнет дождём и пылью.',prompt:'E — осмотреть лавочку'});}
-function lamp(x,z,h=5.2){const g=new THREE.Group();box(.16,h,.16,iron,0,h/2,0,g);box(.72,.12,.22,iron,.2,h-.35,0,g);box(.42,.3,.32,concrete,.35,h-.55,0,g);groundPlace(g,x,z);trunk(x,z,.14);}
+function lamp(x,z,h=5.2){const g=new THREE.Group();box(.16,h,.16,iron,0,h/2,0,g);box(.72,.12,.22,iron,.2,h-.35,0,g);box(.42,.3,.32,concrete,.35,h-.55,0,g);groundPlace(g,x,z);trunk(x,z,.14);(scene.userData.wetAnchors??=[]).push({x:x+.35,y:height(x,z)+h-.71,z,lens:true});}
 function fence(points,{broken=false}={}){for(let i=0;i<points.length;i++){const [x,z]=points[i];if(!broken||i%6!==4){box(.12,1.22,.12,timber,x,height(x,z)+.61,z);trunk(x,z,.10);}if(i&&(!broken||i%6!==4&&i%6!==5)){const [px,pz]=points[i-1];for(const y of [.42,.88])beam(at(px,pz,y),at(x,z,y-.03),.042,timber);}}}
 function postLine(points){for(let i=0;i<points.length;i++){const [x,z]=points[i],g=new THREE.Group();box(.23,6.6,.23,timber,0,3.3,0,g);box(1.8,.14,.17,timber,0,6.2,0,g);groundPlace(g,x,z);trunk(x,z,.2);if(i){const [px,pz]=points[i-1];for(const k of [-.6,0,.6]){let prev=at(px+k,pz,6.22);for(let j=1;j<=8;j++){const t=j/8,next=new THREE.Vector3(THREE.MathUtils.lerp(px,x,t)+k,THREE.MathUtils.lerp(height(px,pz),height(x,z),t)+6.22-Math.sin(t*Math.PI)*.45,THREE.MathUtils.lerp(pz,z,t));beam(prev,next,.012,dark);prev=next;}}}}}
 // All street models retain their FBX transforms and UVs. Only a uniform size and yaw are applied.
@@ -107,7 +107,7 @@ function boilerHouse(x,z){const g=new THREE.Group();box(8.5,3.3,5.4,concrete,0,1
 function footballGoal(x,z,a=0){const g=new THREE.Group();for(const xx of [-1.6,1.6])box(.1,1.9,.1,iron,xx,.95,0,g);box(3.3,.1,.1,iron,0,1.9,0,g);groundPlace(g,x,z,a);for(const dx of [-1.6,1.6])trunk(x+Math.cos(a)*dx,z-Math.sin(a)*dx,.08);}
 function placeHouse(site){const src=houseMap[site.model];const base=normalized(prepare(src.clone(true)),site.height,site.correction);groundPlace(base,site.x,site.z,site.rot);const b=new THREE.Box3().setFromObject(base,true),dims=b.getSize(new THREE.Vector3());aabb(base,.10);box(dims.x+.7,.12,dims.z+.7,concrete,site.x,height(site.x,site.z)-.035,site.z);return b;}
 // Thin paved slabs follow the terrain and do not create a raised invisible obstacle.
-const pavingTex=stoneTex?.clone();if(pavingTex){pavingTex.wrapS=pavingTex.wrapT=THREE.RepeatWrapping;pavingTex.needsUpdate=true;}const paving=new THREE.MeshStandardMaterial({color:0xaaa79b,map:pavingTex||null,roughness:1});
+const pavingTex=stoneTex?.clone();if(pavingTex){pavingTex.wrapS=pavingTex.wrapT=THREE.RepeatWrapping;pavingTex.needsUpdate=true;}const paving=new THREE.MeshStandardMaterial({color:0xaaa79b,map:pavingTex||null,roughness:1});paving.userData.wetSurface='paving';
 function slab(x,z,w,d,mat=paving){const g=new THREE.PlaneGeometry(w,d,Math.ceil(w*2),Math.ceil(d*2));g.rotateX(-Math.PI/2);const p=g.getAttribute('position'),uv=g.getAttribute('uv');for(let i=0;i<p.count;i++){p.setY(i,height(x+p.getX(i),z+p.getZ(i))+.025);if(mat===paving)uv.setXY(i,p.getX(i)*.65,p.getZ(i)*.65);}g.computeVertexNormals();const o=new THREE.Mesh(g,mat);o.position.set(x,0,z);o.receiveShadow=true;scene.add(o);}
 function curb(x,z,len,a=0){for(let i=0;i<len;i+=1.0){const xx=x+Math.cos(a)*i,zz=z-Math.sin(a)*i;const o=box(.97,.09,.16,concrete,xx,height(xx,zz)+.035,zz);o.rotation.y=a;}}
 function waste(x,z,a=0){const g=new THREE.Group();for(let i=0;i<3;i++){const xx=i*.93;box(.77,.89,.69, fadedBlue,xx,.47,0,g);box(.82,.08,.74,dark,xx,.96,0,g);}groundPlace(g,x,z,a);aabb(g);}

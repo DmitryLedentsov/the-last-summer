@@ -10,7 +10,7 @@ export const STYLES=Object.freeze([
  variation('DIORAMA LEGACY SOFT',{bloom:.12}),
  variation('DIORAMA LEGACY VOLUME',{}),
  variation('DIORAMA LEGACY AIR',{}),
- variation('SOVIET DIORAMA',{finish:'soviet'})
+ variation('SOVIET DIORAMA',{wet:true})
 ]);
 export const QUALITIES=Object.freeze([
  {name:'LOW',scale:.7,shadow:512,aa:0,blur:0,bloom:0,anisotropy:2,dpr:1},
@@ -23,7 +23,7 @@ export function graphicsSettings(styleIndex,qualityIndex,{mode=1,zoom=false}={})
  return {s,q,legacy:!!s.legacy,scale:s.retro?[.5,.65,.8,1][qualityIndex]:q.scale,
   aa:s.retro?0:q.aa,blur:Math.min(1,s.blur*q.blur*(top?1.25:zoom?.35:.85)),
   bloom:s.bloom*q.bloom,grade:q.aa?s.grade:0,ao:false,
-  ...(s.finish?{finish:s.finish,grain:[.55,.85,1,1][qualityIndex]}:{}),
+  ...(s.wet?{wet:true}:{}),
   near:(top?23:zoom?42:25)+(s.nearOffset||0),far:(top?53:zoom?115:85)+(s.farOffset||0),
   lens:1};
 }
