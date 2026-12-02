@@ -53,7 +53,7 @@ function sign(x,z,msg){const g=new THREE.Group();box(.1,1.7,.1,wood,0,.85,0,g);b
 const timber=new THREE.MeshStandardMaterial({color:0x7c6b54,map:tune(await load('curated/nature/wood.JPG',textures)),roughness:1});
 const planks=new THREE.MeshStandardMaterial({color:0x938677,map:tune(await load('curated/nature/woodplank.JPG',textures)),roughness:1});
 const rusty=new THREE.MeshStandardMaterial({color:0x6a5140,roughness:.93});
-const concrete=new THREE.MeshStandardMaterial({color:0xa5a39a,map:stone.map,roughness:1});concrete.userData.wetSurface='masonry';
+const concrete=new THREE.MeshStandardMaterial({color:0xa5a39a,map:stone.map,roughness:1});
 const dark=new THREE.MeshStandardMaterial({color:0x343a35,roughness:1});
 const waterTex=tune(await load('curated/nature/water.jpg',textures));if(waterTex){waterTex.wrapS=waterTex.wrapT=THREE.RepeatWrapping;waterTex.repeat.set(10,8);}
 function beam(a,b,r,m,parent=scene){const v=new THREE.Vector3().subVectors(b,a),o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,v.length(),7),m);o.position.copy(a).add(b).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
@@ -106,7 +106,7 @@ if(sunset){
  colliders.push({x0:px-2.6,x1:px+2.6,z0:pz+.84,z1:pz+1.12},{x0:px-2.7,x1:px-2.35,z0:pz-1.1,z1:pz+1.05});
  interactions.push({x:px,z:pz-1,prompt:'E — расписание',message:'Последний поезд: 06:14. Дата выцвела.'});
  board(-13.9,-19.4,.15,'ОСТАНОВКА','06:14','В расписании осталась всего одна строчка.');
- for(const x of [-30,-14]){const z=-22.7;box(.16,4.1,.16,iron,x,height(x,z)+2.05,z);box(.64,.11,.25,iron,x+.21,height(x,z)+4.03,z);box(.45,.12,.28,concrete,x+.34,height(x,z)+3.91,z);trunk(x,z,.15);(scene.userData.wetAnchors??=[]).push({x:x+.34,y:height(x,z)+3.84,z,lens:true});}
+ for(const x of [-30,-14]){const z=-22.7;box(.16,4.1,.16,iron,x,height(x,z)+2.05,z);box(.64,.11,.25,iron,x+.21,height(x,z)+4.03,z);box(.45,.12,.28,concrete,x+.34,height(x,z)+3.91,z);trunk(x,z,.15);}
  const sx=12,sz=-27.7;box(.18,3.8,.18,iron,sx,height(sx,sz)+1.9,sz);box(.49,1.03,.35,dark,sx,height(sx,sz)+3.5,sz);for(let i=0;i<3;i++){const m=new THREE.MeshStandardMaterial({color:i===0?0x9f392d:0x353a33,emissive:i===0?0x4a150b:0,emissiveIntensity:.8});const o=new THREE.Mesh(new THREE.SphereGeometry(.12,8,5),m);o.position.set(sx,height(sx,sz)+3.2+i*.28,sz+.20);scene.add(o);}trunk(sx,sz,.17);
  postLine([[-54,-31],[-32,-31],[-10,-31],[12,-31],[34,-31],[56,-31]]);
  const waterMat=new THREE.MeshStandardMaterial({map:waterTex,color:0x54746b,roughness:.64,metalness:.07,transparent:true,opacity:.91,depthWrite:true});const w=new THREE.Mesh(new THREE.CircleGeometry(1,96),waterMat);w.rotation.x=-Math.PI/2;w.scale.set(pond.rx,pond.rz,1);w.position.set(pond.x,pond.y+.025,pond.z);scene.add(w);w.receiveShadow=true;

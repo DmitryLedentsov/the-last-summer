@@ -24,6 +24,6 @@ assert.equal(findStyle('SOVIET DIORAMA'),6);
 for(let q=0;q<4;q++)for(const mode of [1,2])for(const zoom of [true,false]){
  const a=graphicsSettings(6,q,{mode,zoom}),l=graphicsSettings(1,q,{mode,zoom});
  for(const k of ['scale','aa','blur','bloom','grade','near','far','lens'])assert.equal(a[k],l[k]);
- assert.equal(a.wet,true);assert.equal(a.ao,false);assert.equal(a.finish,undefined);
- for(let s=0;s<6;s++)assert.equal(graphicsSettings(s,q).wet,undefined);
+ assert.equal(a.texel,true);assert.equal(a.ao,false);assert.equal(a.finish,undefined);
+ for(let s=0;s<6;s++)assert.equal(graphicsSettings(s,q).texel,undefined);
 }

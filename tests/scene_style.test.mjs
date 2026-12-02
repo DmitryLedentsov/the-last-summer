@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createSceneStyles,lightingForStyle,LIGHT_PROFILES} from '../scene_style.js';
 class Color{
- constructor(value){this.value=value} clone(){return new Color(this.value)} copy(c){this.value=c.value;return this} lerp(c,t){this.value=Math.round(this.value*(1-t)+c.value*t);return this}
+ constructor(value){this.value=value} clone(){return new Color(this.value)} copy(c){this.value=c.value;return this}
 }
 class FogExp2{constructor(color,density){this.color=color.clone();this.density=density;this.isFogExp2=true;}}
 class ShaderMaterial{constructor(opts){Object.assign(this,opts);}}
@@ -33,7 +33,7 @@ for(let i=0;i<5;i++)for(const style of ['DIORAMA LEGACY','DIORAMA LEGACY CLEAR',
  assert.equal(groundMaterial.color.value,0xe0ddce);assert.equal(groundMaterial.roughness,1);
  assert.equal(leaves.alphaTest,.42);assert.equal(leaves.color.value,0xffffff);
  assert.equal(scene.background,sky);assert.equal(scene.fog.color.value,0xc58c83);
- if(style!=='SOVIET DIORAMA'){assert.equal(sun.color.value,0xffba87);assert.equal(hemi.color.value,0xe0c0cf);assert.equal(hemi.groundColor.value,0x857858);}else{assert.notEqual(hemi.color.value,0xe0c0cf);}
+ assert.equal(sun.color.value,0xffba87);assert.equal(hemi.color.value,0xe0c0cf);assert.equal(hemi.groundColor.value,0x857858);
  const expected=lightingForStyle(baseline,style);
  assert.equal(sun.intensity,expected.sunIntensity);assert.equal(hemi.intensity,expected.hemiIntensity);
  assert.equal(scene.fog.density,expected.fogDensity);assert.equal(renderer.toneMappingExposure,expected.exposure);assert.equal(renderer.toneMapping,4);
@@ -46,4 +46,4 @@ for(const name of Object.keys(LIGHT_PROFILES).filter(n=>n.startsWith('DIORAMA LE
 for(const p of Object.values(LIGHT_PROFILES))assert.equal(p.contact,0);
 const before=scene.children.length;const noContact=createSceneStyles(T,{scene,renderer,sun,actors:[{alive:true,root:{}}],height:()=>0});noContact.apply('DIORAMA LEGACY');noContact.update();assert.equal(scene.children.length,before);
 
-assert.equal(LIGHT_PROFILES['SOVIET DIORAMA'].fog,LIGHT_PROFILES['DIORAMA LEGACY'].fog);assert.ok(LIGHT_PROFILES['SOVIET DIORAMA'].sun<LIGHT_PROFILES['DIORAMA LEGACY'].sun);
+assert.equal(LIGHT_PROFILES['SOVIET DIORAMA'],LIGHT_PROFILES['DIORAMA LEGACY']);
