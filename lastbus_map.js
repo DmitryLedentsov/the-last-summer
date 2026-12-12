@@ -9,6 +9,7 @@ import {createWorldData} from './world_data.js';
 import {createVegetationSystem,seededRandom} from './vegetation_system.js';
 import {splitStaticInstances} from './duel_perf.js';
 import {createLastBusEffects} from './lastbus_fx.js?v=092';
+import {busTextureRole,applyDiffuseTexture} from './lastbus_materials.js?v=094';
 import {createIncident} from './lastbus_incident.js?v=092';
 import {LASTBUS,CAMP,STOP,BOARDING,BUS_EDGE,LANDMARKS,road,roadDistance,groundHeight,roadMask,campMask,trailMask,trailDistance,reserved,forestDensity,biome} from './lastbus_layout.js';
 import {createSpatialGrid} from './spatial_grid.js';
@@ -32,15 +33,16 @@ for(const n of ['PSX_Bark2_128px.png','PSX_Bark3_128px.png','PSX_Bark5_128px.png
 for(let i=2;i<=7;i++)paths.set(i+'r.png','curated/street/'+i+'R.png');for(let i=1;i<=6;i++)paths.set(i+'h.png','curated/houses/'+i+'h.png');
 for(const n of ['dirt.JPG','grass.jpg','ivy.JPG','leaf.JPG','rock.jpg','stone.JPG','stonebuild.JPG','stonewall.JPG','treeleaf.jpg','wood.JPG','woodplank.JPG'])paths.set(n.toLowerCase(),'curated/nature/'+n);
 for(const [folder,names] of [['bus',['bus_basecolor.png','nambus_wheel_basecolor.png','nambus_opacity.png','nambus_basecolor_original.png']],['campfire',['Ash.png','Log.png']]])for(const n of names)paths.set(n.toLowerCase(),base+folder+'/'+n);
+paths.set('untitled.001.png',base+'bus/nambus_wheel_basecolor.png');
 manager.setURLModifier(p=>{if(/^(blob:|data:)/.test(p))return p;let n=p.split(/[\\/]/).pop();try{n=decodeURIComponent(n);}catch{}return paths.has(n.toLowerCase())?url(paths.get(n.toLowerCase())):p;});
 const tx=new T.TextureLoader(manager),fbx=new FBXLoader(manager),gltf=new GLTFLoader(manager);
 async function load(path,loader){try{return await loader.loadAsync(url(path));}catch(e){console.warn('Last Bus asset unavailable',path,e);return null;}}
 function tune(t){if(t){t.colorSpace=T.SRGBColorSpace;t.magFilter=T.NearestFilter;t.minFilter=T.NearestMipmapLinearFilter;t.anisotropy=2;}return t;}
 const ground=n=>'curated/ground/PSX_Seamless_'+n+'_128px.png';
-const [sky,grass,earth,gravel,forest,stopModel,woodTex,fireModel,busModel,fireAtlas,emission,nature,garage,wall,utility,short,clover,woods,dry,stoneTex,...mushModels]=await Promise.all([
+const [sky,grass,earth,gravel,forest,stopModel,woodTex,fireModel,busModel,fireAtlas,emission,nature,garage,wall,utility,short,clover,woods,dry,stoneTex,busBodyMap,busWheelMap,...mushModels]=await Promise.all([
  load('curated/sky/PSX_NIGHTSKY.hdr',new RGBELoader(manager)),load(ground('WildForestGrass'),tx),load(ground('ForestEarthGround'),tx),load(ground('ForestGravel_Ground'),tx),load('curated/forest/forest_collection.fbx',fbx),load('curated/street/busstop.fbx',fbx),load('curated/nature/woodplank.JPG',tx),
  hasPack?load(base+'campfire/Campfire.fbx',fbx):null,hasPack?load(base+'bus/bus.fbx',fbx):null,hasPack?load(base+'campfire/fire.png',tx):null,hasPack?load(base+'mushrooms/GMushroom_EmissionColor.png',tx):null,
- load('curated/nature/nature_collection.fbx',fbx),load('curated/street/garage01.fbx',fbx),load('curated/street/wall.fbx',fbx),load('curated/street/electricbox01.fbx',fbx),...['ShortForestGrass','WildForestClover','ForestWildGround','ForestDryGround'].map(n=>load(ground(n),tx)),load('curated/nature/stone.JPG',tx),
+ load('curated/nature/nature_collection.fbx',fbx),load('curated/street/garage01.fbx',fbx),load('curated/street/wall.fbx',fbx),load('curated/street/electricbox01.fbx',fbx),...['ShortForestGrass','WildForestClover','ForestWildGround','ForestDryGround'].map(n=>load(ground(n),tx)),load('curated/nature/stone.JPG',tx),hasPack?load(base+'bus/bus_basecolor.png',tx):null,hasPack?load(base+'bus/nambus_wheel_basecolor.png',tx):null,
  ...['01','03','05','08'].map(n=>hasPack?load(base+'mushrooms/Mushroom_'+n+'.glb',gltf):null)]);
 if(!grass||!earth||!gravel||!forest)throw Error('Last Bus: required forest/terrain assets missing');
 if(sky){sky.mapping=T.EquirectangularReflectionMapping;scene.background=sky;scene.backgroundIntensity=.85;}
@@ -158,7 +160,18 @@ for(const [x,z] of mushroomSites)for(let k=0;k<8;k++){const a=rnd()*6.28,r=.25+r
 imported.forEach((m,i)=>batch(m,mushroomPoints[i]));
 if(fallback.length){const cap=new T.InstancedMesh(new T.ConeGeometry(.15,.16,7),new T.MeshStandardMaterial({color:0x6593a3,emissive:0x31758e,emissiveIntensity:.75}),fallback.length),stem=new T.InstancedMesh(new T.CylinderGeometry(.032,.045,.22,5),mat(0x9ca49a),fallback.length),dummy=new T.Object3D();fallback.forEach(([x,z,s,a],i)=>{dummy.scale.setScalar(s);dummy.rotation.y=a;dummy.position.set(x,height(x,z)+.11*s,z);dummy.updateMatrix();stem.setMatrixAt(i,dummy.matrix);dummy.position.y+=.16*s;dummy.updateMatrix();cap.setMatrixAt(i,dummy.matrix);});scene.add(cap,stem);}
 const bus=new T.Group();let loadedBus=false;
-if(busModel)try{bus.add(fit(prepare(busModel),9.2,'bus'));loadedBus=true;}catch(e){console.warn('Bus geometry fallback',e);}
+if(busModel)try{
+ // The original Bus mesh has a material but no DiffuseColor texture
+ // connection in its FBX. Its wheel texture uses Untitled.001.png.
+ if(!busBodyMap||!busWheelMap)throw Error('Missing original bus texture');
+ const maps={body:tune(busBodyMap),wheel:tune(busWheelMap)},counts={body:0,wheel:0};
+ busModel.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){
+  const role=busTextureRole(o.name,m?.name);if(role&&applyDiffuseTexture(m,maps[role]))counts[role]++;
+ }});
+ if(!counts.body||!counts.wheel)throw Error('Could not bind original bus body/wheel textures');
+ bus.add(fit(prepare(busModel),9.2,'bus'));loadedBus=true;
+ console.info('Last Bus original texture bindings',counts);
+}catch(e){console.warn('Bus geometry fallback',e);}
 if(!loadedBus){const cream=mat(0xd0cec0),blue=mat(0x355b80),glass=new T.MeshStandardMaterial({color:0x274551,emissive:0x476c6f,emissiveIntensity:.18,roughness:.5}),rubber=mat(0x24292a);box(2.6,.6,9,blue,0,.8,0,bus);box(2.6,1.85,9,cream,0,2.02,0,bus);box(2.65,.13,9.1,blue,0,1.2,0,bus);for(const side of [-1,1])for(let i=0;i<6;i++)box(.035,.87,1.13,glass,side*1.31,2.17,-3.6+i*1.35,bus);box(2.25,1.05,.045,glass,0,2.2,4.52,bus);for(const x of [-1.25,1.25])for(const z of [-2.7,2.75]){const w=new T.Mesh(new T.CylinderGeometry(.47,.47,.30,12),rubber);w.rotation.z=Math.PI/2;w.position.set(x,.47,z);bus.add(w);}}
 const headMat=new T.MeshBasicMaterial({color:0xffe6ae,toneMapped:false});for(const x of [-.9,.9])box(.4,.26,.06,headMat,x,1.03,4.65,bus);
 const head=new T.SpotLight(0xffe5b6,95,32,.35,.55,2);head.position.set(0,1.15,4.7);head.target.position.set(0,.3,18);bus.add(head,head.target);bus.visible=false;scene.add(bus);

@@ -8,6 +8,7 @@ import {spawnScale} from './map_registry.js?v=063';
 import {inflateSync} from 'three/addons/libs/fflate.module.js';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {VAEL_TEXTURES,applyDiffuseTexture} from './lastbus_materials.js?v=094';
 import {monsterClipRoles,monsterMotionRole,attackAnimationRate,eyeBodyMotion} from './monster_animation.js?v=093';
 import {prepareMalorian, socketPoint, MALORIAN} from './malorian_weapon.js?v=062';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
@@ -45,13 +46,13 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
  let heavySrc=null,cigSrc=null;const additionalMonsters=[],extraSources=[];
  if(incident?.hasPack){
   const root='lastbus/';
-  function loader(folder,names){const lm=new T.LoadingManager(),lookup=new Map(names.map(n=>[n.toLowerCase(),url(root+folder+'/'+n)]));lm.setURLModifier(p=>{if(/^(blob:|data:)/.test(p))return p;let n=p.split(/[\\/]/).pop();try{n=decodeURIComponent(n);}catch{}return lookup.get(n.toLowerCase())||p;});return new FBXLoader(lm);}
+  function loader(folder,names,aliases={}){const lm=new T.LoadingManager(),lookup=new Map(names.map(n=>[n.toLowerCase(),url(root+folder+'/'+n)]));for(const [name,target] of Object.entries(aliases))lookup.set(name.toLowerCase(),url(root+folder+'/'+target));lm.setURLModifier(p=>{if(/^(blob:|data:)/.test(p))return p;let n=p.split(/[\\/]/).pop();try{n=decodeURIComponent(n);}catch{}return lookup.get(n.toLowerCase())||p;});return new FBXLoader(lm);}
   async function optional(label,fn){try{return await fn();}catch(e){console.warn('Last Bus asset fallback:',label,e);return null;}}
   function prepareExtra(src,map=null){if(!src)return null;const remove=[];src.traverse(o=>{if(o.isCamera||o.isLight||/^WGT_/i.test(o.name))remove.push(o);if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;for(const m of Array.isArray(o.material)?o.material:[o.material]){if(!m)continue;if(map)m.map=map;tune(m.map);if(m.map)m.color?.set(0xffffff);m.specular?.setScalar(.035);m.needsUpdate=true;}});remove.forEach(o=>o.removeFromParent());extraSources.push(src);return src;}
   const heavyLoader=loader('heavy',['body radition guy.png','body radition guy(1).png','guantelets radiation.png','guantelets radiation(1).png','shoes radiation guy.png','shoes radiation guy(1).png']);
   const cigLoader=loader('cigarette',['CigaretteTexture.png','packFrontTexture.png','packFrontTextureLowPoly.png']);
   const mycoLoader=loader('myco',['MycoCrawler_PSX_BaseColor.png']);
-  const vaelLoader=loader('vael',['eye texture 1.png','eye texture 2.png','eye texture 3.png','eye texture ground.png']);
+  const vaelLoader=loader('vael',['eye texture 1.png','eye texture 2.png','eye texture 3.png','eye texture ground.png'],{'eye texture.png':VAEL_TEXTURES.vaelkor});
   const [heavy,cig,myco,vael,kor]=await Promise.all([
    optional('Heavy',async()=>{const res=await fetch(url(root+'heavy/heavy.fbx.deflate'));if(!res.ok)throw Error('Missing Heavy');const bytes=inflateSync(new Uint8Array(await res.arrayBuffer()));const src=heavyLoader.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),url(root+'heavy/'));const body=await tx.loadAsync(url(root+'heavy/body radition guy.png'));src.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){if(!m)continue;if(/body|mask/i.test(m.name))m.map=body;else if(/pies|shoe/i.test(m.name))m.map=heroTex[1];else if(/mano|glove/i.test(m.name))m.map=heroTex[3];}});return prepareExtra(src);}),
    optional('Cigarette',async()=>{const [src,map]=await Promise.all([cigLoader.loadAsync(url(root+'cigarette/CigaretteFull.fbx')),tx.loadAsync(url(root+'cigarette/CigaretteTexture.png'))]);return prepareExtra(src,map);}),
@@ -60,9 +61,15 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
     // This GLB contains only Vael's own rig, embedded texture and the short
     // authored blink. VaelKor's GLB contains two separate rigs; retain its FBX.
     try{const g=await new GLTFLoader().loadAsync(url(root+'vael/Vael.glb'));g.scene.animations=g.animations;return prepareExtra(g.scene);}
-    catch(e){console.warn('Vael GLB fallback',e);return prepareExtra(await vaelLoader.loadAsync(url(root+'vael/Vael.fbx')));}
+    catch(e){console.warn('Vael GLB fallback',e);const [src,map]=await Promise.all([vaelLoader.loadAsync(url(root+'vael/Vael.fbx')),tx.loadAsync(url(root+'vael/'+VAEL_TEXTURES.vael))]);src.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])applyDiffuseTexture(m,map);});return prepareExtra(src,map);}
    }),
-   optional('VaelKor',async()=>prepareExtra(await vaelLoader.loadAsync(url(root+'vael/VaelKor.fbx'))))
+   optional('VaelKor',async()=>{
+    // The FBX requests eye texture.png; the source archive actually calls it
+    // eye texture ground.png. It is pixel-identical to the embedded GLB image.
+    const [src,map]=await Promise.all([vaelLoader.loadAsync(url(root+'vael/VaelKor.fbx')),tx.loadAsync(url(root+'vael/'+VAEL_TEXTURES.vaelkor))]);
+    src.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){applyDiffuseTexture(m,map);}});
+    return prepareExtra(src,map);
+   })
   ]);
   if(heavy?.animations?.some(c=>/idle/i.test(c.name))&&heavy.animations.some(c=>/run/i.test(c.name)))heavySrc=heavy;
   if(cig)cigSrc=cig;
