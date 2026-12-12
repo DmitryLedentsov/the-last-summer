@@ -1,5 +1,6 @@
 // Maps describe the scene; the sandbox owns gameplay and input.
 export const MAPS=Object.freeze({
+ lastbus:{title:'Последний рейс',subtitle:'ИНЦИДЕНТ 01 · НОЧНАЯ ОСАДА',builder:'lastbus',bots:7,monsters:18},
  sunset:{title:'Лес за городом',subtitle:'Август. За последним домом.',builder:'hillside',bots:6,monsters:12},
  mist:{title:'Туманная низина',subtitle:'До первого поезда',builder:'forest',bots:6,monsters:10},
  twilight:{title:'Каменный перевал',subtitle:'Место, которого нет',builder:'landscape',bots:4,monsters:6},

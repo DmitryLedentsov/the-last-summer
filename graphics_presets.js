@@ -4,8 +4,8 @@ import {createRetroMaterials} from './retro_studies.js?v=090';
 import {createSceneStyles} from './scene_style.js?v=090';
 import {createPipeline} from './graphics_pipeline_legacy.js?v=090';
 import {createLocalShadows} from './local_shadows.js?v=069';
-import {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles,normalizeGraphics,DEFAULT_GRAPHICS} from './graphics_settings.js?v=090';
-export {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles} from './graphics_settings.js?v=090';
+import {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles,normalizeGraphics,DEFAULT_GRAPHICS} from './graphics_settings.js?v=091';
+export {STYLES,QUALITIES,graphicsSettings,findStyle,collectTextures,createTextureProfiles} from './graphics_settings.js?v=091';
 export function createGraphics(T,{renderer,scene,camera,sun,terrain,actors,height,extraTextures=[],vegetation=null,vegetationOrigin=null,localShadowRadius=0,onChange=()=>{},onEffectsChange=()=>{}}){
  const key='tls.graphics.v1';let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}');}catch{}
  let {style,quality,grassDistance,simpleBlood,advancedMuzzle}=normalizeGraphics(saved),postFailed=false,appliedStyle=-1;
