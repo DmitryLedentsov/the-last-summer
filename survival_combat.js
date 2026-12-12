@@ -7,6 +7,8 @@ import {createSpatialGrid} from './spatial_grid.js?v=068';
 import {spawnScale} from './map_registry.js?v=063';
 import {inflateSync} from 'three/addons/libs/fflate.module.js';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {monsterClipRoles,monsterMotionRole,attackAnimationRate,eyeBodyMotion} from './monster_animation.js?v=093';
 import {prepareMalorian, socketPoint, MALORIAN} from './malorian_weapon.js?v=062';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {hitsCollider,hitsTreeRay} from './tree_collision.js?v=061';
@@ -54,15 +56,22 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
    optional('Heavy',async()=>{const res=await fetch(url(root+'heavy/heavy.fbx.deflate'));if(!res.ok)throw Error('Missing Heavy');const bytes=inflateSync(new Uint8Array(await res.arrayBuffer()));const src=heavyLoader.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),url(root+'heavy/'));const body=await tx.loadAsync(url(root+'heavy/body radition guy.png'));src.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){if(!m)continue;if(/body|mask/i.test(m.name))m.map=body;else if(/pies|shoe/i.test(m.name))m.map=heroTex[1];else if(/mano|glove/i.test(m.name))m.map=heroTex[3];}});return prepareExtra(src);}),
    optional('Cigarette',async()=>{const [src,map]=await Promise.all([cigLoader.loadAsync(url(root+'cigarette/CigaretteFull.fbx')),tx.loadAsync(url(root+'cigarette/CigaretteTexture.png'))]);return prepareExtra(src,map);}),
    optional('MycoCrawler',async()=>{const [src,map]=await Promise.all([mycoLoader.loadAsync(url(root+'myco/MycoCrawler_PSX.fbx')),tx.loadAsync(url(root+'myco/MycoCrawler_PSX_BaseColor.png'))]);return prepareExtra(src,map);}),
-   optional('Vael',async()=>prepareExtra(await vaelLoader.loadAsync(url(root+'vael/Vael.fbx')))),
+   optional('Vael',async()=>{
+    // This GLB contains only Vael's own rig, embedded texture and the short
+    // authored blink. VaelKor's GLB contains two separate rigs; retain its FBX.
+    try{const g=await new GLTFLoader().loadAsync(url(root+'vael/Vael.glb'));g.scene.animations=g.animations;return prepareExtra(g.scene);}
+    catch(e){console.warn('Vael GLB fallback',e);return prepareExtra(await vaelLoader.loadAsync(url(root+'vael/Vael.fbx')));}
+   }),
    optional('VaelKor',async()=>prepareExtra(await vaelLoader.loadAsync(url(root+'vael/VaelKor.fbx'))))
   ]);
   if(heavy?.animations?.some(c=>/idle/i.test(c.name))&&heavy.animations.some(c=>/run/i.test(c.name)))heavySrc=heavy;
   if(cig)cigSrc=cig;
   for(const [src,kind,h,hp,speed,damage] of [[myco,'myco',.83,65,3.55,16],[vael,'vael',1.18,65,1.9,15],[kor,'vaelkor',2.45,175,2.1,34]])if(src?.animations?.length){
-   const clips=src.animations,alias=(name,re)=>{if(!clips.some(c=>c.name.toLowerCase().includes(name))){const clip=(clips.find(c=>re.test(c.name))||clips[0]).clone();clip.name=name;clips.push(clip);}};
-   alias('idle',/armatureaction|blink/i);alias('walk',/idle|armatureaction/i);alias('run',/walk|idle/i);alias('attack',/alert|idle/i);
-   additionalMonsters.push({src,kind,h,hp,speed,damage});
+   const roles=monsterClipRoles(kind,src.animations);
+   if(!roles?.idle||!roles.walk||!roles.run||(kind!=='myco'&&!roles.attack)){console.warn('Incomplete authored monster animation set',kind,src.animations.map(x=>x.name));continue;}
+   additionalMonsters.push({src,kind,h,hp,speed,damage,roles});
+   console.info('Last Bus animation mapping',kind,roles);
+
   }
  }
  const cigaretteTemplate=incident?new T.Group():null;
@@ -290,7 +299,7 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
   if(a.kind==='monster'){for(let i=0;i<160;i++){const angle=rnd()*6.28,dist=30+rnd()*24,x=incident.camp.x+Math.sin(angle)*dist,z=incident.camp.z+Math.cos(angle)*dist;if(!allowed(x,z,.55)||flatDist(pos,V(x,0,z))<14||actors.some(b=>b!==a&&b.alive&&flatDist(b.root.position,V(x,0,z))<2.1))continue;return V(x,height(x,z),z);}return null;}
  }
  let best=null,bestScore=-Infinity;for(let i=0;i<240;i++){let x,z;if(initial&&a===hero&&i===0){[x,z]=level.spawn;}else if(initial&&a.kind==='bot'&&i<80){const angle=a.slot*1.047+rnd()*.45,r=(12+rnd()*19)*spacing;x=level.spawn[0]+Math.sin(angle)*r;z=level.spawn[1]+Math.cos(angle)*r;}else if(a.kind==='monster'&&i<150){const angle=rnd()*6.28,r=(25+rnd()*38)*spacing;x=pos.x+Math.sin(angle)*r;z=pos.z+Math.cos(angle)*r;}else{x=(rnd()-.5)*(level.limit*2-5);z=(rnd()-.5)*(level.limit*2-5);}if(!allowed(x,z,.48))continue;const p=V(x,height(x,z),z);let min=100;for(const b of actors)if(b!==a&&b.alive)min=Math.min(min,flatDist(p,b.root.position));if(min<Math.max(1.8,3*spacing))continue;let score=initial?-(a===hero?flatDist(p,V(level.spawn[0],0,level.spawn[1])):Math.abs(min-(a.kind==='monster'?17*spacing:9*spacing))):min;if(!initial){const d=flatDist(p,pos);score=Math.min(min,22*spacing)-Math.abs(d-((a===hero?30:a.kind==='monster'?36:29)*spacing))*.7;if(d<15*spacing)score-=45;}if(!initial&&a!==hero&&flatDist(p,pos)<18*spacing)score-=45;if(!initial&&a!==hero&&clearLine(pos.clone().add(V(0,1.4,0)),p.clone().add(V(0,1,0))))score-=12;if(score>bestScore){best=p;bestScore=score;}if(initial&&a===hero&&i===0)break;}return best;}
- function reset(a,initial=false){const p=groundSpawn(a,initial);if(!p){a.alive=false;a.root.visible=false;a.respawn=1;return false;}a.generation=(a.generation||0)+1;a.poseElapsed=0;a.poseKey=null;a.c=newCombat();a.alive=true;a.respawn=0;a.root.visible=true;a.root.position.copy(p);a.root.rotation.y=a===hero?yaw+Math.PI:incident&&a.kind==='bot'?incident.seats[a.slot%incident.seats.length].yaw:rnd()*6.28;a.pivot.rotation.set(0,0,0);a.pivot.scale.setScalar(1);a.pivot.position.y=.88;a.poseLayer?.restore();a.mixer.stopAllAction();a.resetAnimation?.();a.play(a.kind==='monster'?'idle':'__quiet');a.mixer.update(.001);a.poseLayer?.capture();a.resetGait?.();a.sprintExhausted=false;a.idleSeconds=0;a.scanning=false;a.target=null;a.goal=null;a.think=0;a.attack=0;a.hitDone=false;a.alert=0;a.heard=null;a.turn=rnd()<.5?-1:1;a.stuck=0;a.velocity=V();a.rollYaw=0;a.aimPoint=p.clone().add(dir(a.root.rotation.y).multiplyScalar(10)).add(V(0,1.2,0));a.wantAim=false;a.stanceWeight=0;a.walkWeight=0;a.gaitPhase=0;a.gait='idle';a.weaponPose={state:'ready',raise:0,support:0};a.actualSpeed=0;a.actualMove=V();a.inv=0;a.lastAim=null;a.hitTime=0;a.impactAt=-Infinity;a.shotAt=-Infinity;a.hitDir=null;a.lastNoise=clock;a.lastSeen=null;a.botAimTarget=null;a.botAimSample=null;a.botAimPoint=null;a.botSeenFor=0;a.botSampleTime=0;a.botProfile=botAimProfile(.25+.55*((a.slot||0)%5)/4);a.goalTime=0;a.wanderUntil=0;a.seated=!!(incident&&a.kind==='bot'&&a.slot%3!==0);a.seat=incident&&a.kind==='bot'?incident.seats[a.slot%incident.seats.length]:null;a.seatWeight=0;a.smokeElapsed=-1;a.smokeVisual=smokingFrame(-1);a.smokeEmit=0;a.evacuated=false;if(a.kind==='monster')a.c.hp=a.variantHP||85;actorGrid.update(a,p);return true;}
+ function reset(a,initial=false){const p=groundSpawn(a,initial);if(!p){a.alive=false;a.root.visible=false;a.respawn=1;return false;}a.generation=(a.generation||0)+1;a.poseElapsed=0;a.poseKey=null;a.c=newCombat();a.alive=true;a.respawn=0;a.root.visible=true;a.root.position.copy(p);a.root.rotation.y=a===hero?yaw+Math.PI:incident&&a.kind==='bot'?incident.seats[a.slot%incident.seats.length].yaw:rnd()*6.28;a.pivot.rotation.set(0,0,0);a.pivot.scale.setScalar(1);a.pivot.position.y=.88;a.poseLayer?.restore();a.mixer.stopAllAction();a.resetAnimation?.();a.monsterMotion='idle';a.monsterAge=0;a.nextBlink=3.1+(a.slot||0)*.37%3;a.blinkRemaining=0;a.currentMonsterClip=null;if(a.restInnerY!==undefined)a.inner.position.y=a.restInnerY;a.play(a.kind==='monster'?(a.monsterClips?.idle?.toLowerCase()||'idle'):'__quiet');a.mixer.update(.001);a.poseLayer?.capture();a.resetGait?.();a.sprintExhausted=false;a.idleSeconds=0;a.scanning=false;a.target=null;a.goal=null;a.think=0;a.attack=0;a.hitDone=false;a.alert=0;a.heard=null;a.turn=rnd()<.5?-1:1;a.stuck=0;a.velocity=V();a.rollYaw=0;a.aimPoint=p.clone().add(dir(a.root.rotation.y).multiplyScalar(10)).add(V(0,1.2,0));a.wantAim=false;a.stanceWeight=0;a.walkWeight=0;a.gaitPhase=0;a.gait='idle';a.weaponPose={state:'ready',raise:0,support:0};a.actualSpeed=0;a.actualMove=V();a.inv=0;a.lastAim=null;a.hitTime=0;a.impactAt=-Infinity;a.shotAt=-Infinity;a.hitDir=null;a.lastNoise=clock;a.lastSeen=null;a.botAimTarget=null;a.botAimSample=null;a.botAimPoint=null;a.botSeenFor=0;a.botSampleTime=0;a.botProfile=botAimProfile(.25+.55*((a.slot||0)%5)/4);a.goalTime=0;a.wanderUntil=0;a.seated=!!(incident&&a.kind==='bot'&&a.slot%3!==0);a.seat=incident&&a.kind==='bot'?incident.seats[a.slot%incident.seats.length]:null;a.seatWeight=0;a.smokeElapsed=-1;a.smokeVisual=smokingFrame(-1);a.smokeEmit=0;a.evacuated=false;if(a.kind==='monster')a.c.hp=a.variantHP||85;actorGrid.update(a,p);return true;}
  function register(a,kind,slot){if(kind==='bot'&&!incident){const shades=[0xc2c1a0,0xb8c3b2,0xd1b8a6,0xb0c1ce,0xcac5b4,0xb6ba9d];a.model.traverse(o=>{if(!o.isMesh||!o.visible)return;const tint=m=>{if(!m||!/body/i.test(m.name))return m;const copy=m.clone();copy.color.set(shades[slot%shades.length]);return copy;};o.material=Array.isArray(o.material)?o.material.map(tint):tint(o.material);});}a.kind=kind;a.slot=slot;a.alive=false;a.respawn=0;a.gridOrder=actors.length;actors.push(a);scene.add(a.root);if(!reset(a,true)&&a===hero)throw Error('No safe player spawn: '+level.title);return a;}
  register(hero,'player',0);
  for(let i=0;i<population.bots;i++){
@@ -299,7 +308,7 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
  for(let i=0;i<population.monsters;i++){
   const variants=[{src:monsterSrc,kind:'wrapper',h:1.83,hp:85,speed:2.65,damage:21},...additionalMonsters];
   const spec=incident&&i%3!==0?variants[1+((Math.floor(i/3)*2+i%3-1)%Math.max(1,variants.length-1))]||variants[0]:variants[0];
-  let m;try{m=actor(spec.src,spec.h,'monster');Object.assign(m,{variant:spec.kind,variantHeight:spec.h,variantHP:spec.hp,variantSpeed:spec.speed,variantDamage:spec.damage});}catch(e){console.warn('Creature rig fallback',e);m=actor(monsterSrc,1.83,'monster');}
+  let m;try{m=actor(spec.src,spec.h,'monster');Object.assign(m,{variant:spec.kind,variantHeight:spec.h,variantHP:spec.hp,variantSpeed:spec.speed,variantDamage:spec.damage,monsterClips:spec.roles||null,restInnerY:m.inner.position.y});}catch(e){console.warn('Creature rig fallback',e);m=actor(monsterSrc,1.83,'monster');}
   register(m,'monster',i);if(incident){m.alive=false;m.root.visible=false;m.respawn=Infinity;m.spawnCount=0;actorGrid.remove(m);}
  }
  const graphics=createGraphics(T,{renderer,scene,camera,sun,terrain,actors,height,extraTextures,vegetation,vegetationOrigin:pos,localShadowRadius,onEffectsChange:fx.setPreferences,onChange:label=>{$('#graphicsstatus').textContent=label;}});
@@ -422,8 +431,48 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
  if(a.stuck>1.3){a.turn*=-1;a.goal=randomGoal(a);a.goalTime=2;a.stuck=0;}if(rollSide)wantAim=true;return {move:motion,aimPoint,aim:wantAim,fire:wantFire,reload:wantReload,roll:rollSide,sprint};}
  function updateMonster(a,dt){const c=a.c,p=a.root.position;a.think-=dt;a.alert=Math.max(0,a.alert-dt);c.stagger=Math.max(0,c.stagger-dt);a.hitTime=Math.max(0,(a.hitTime||0)-dt);if(incident&&!a.target?.alive){a.alert=13;a.heard=V(incident.camp.x,height(incident.camp.x,incident.camp.z),incident.camp.z);}if(a.think<=0){a.think=.23+rnd()*.15;const heard=noises.filter(n=>clock-n.t<2&&n.t>(a.lastNoise??-1)&&flatDist(p,n.p)<n.radius).sort((x,y)=>flatDist(p,x.p)-flatDist(p,y.p))[0];if(heard){a.lastNoise=heard.t;a.heard=heard.p.clone();a.alert=13;}const seen=nearestTarget(a,a.alert>0?18:5.5);if(seen){a.target=seen;a.alert=9;a.heard=seen.root.position.clone();}else if(!a.target?.alive||!a.alert)a.target=null;}
  let target=a.target,dist=target?.alive?flatDist(p,target.root.position):Infinity;const see=target?.alive&&dist<25&&sees(a,target);if(see)a.heard=target.root.position.clone();if(!a.alert){a.target=null;target=null;}const goal=see?target.root.position:a.alert>0?a.heard:null;
- if(c.stagger>0){a.attack=0;a.play('idle');a.velocity.set(0,0,0);}else if(a.attack>0){a.attack-=dt;a.velocity.set(0,0,0);if(a.attack<.43&&!a.hitDone){a.hitDone=true;if(target?.alive&&dist<1.9&&clearLine(chest(a),chest(target))){const d=target.root.position.clone().sub(p).normalize();hurt(target,a.variantDamage||21,d,a,chest(target));}}if(a.attack<=0)a.play('idle');}else if(see&&dist<1.45&&clearLine(chest(a),chest(target))){a.attack=.91;a.hitDone=false;a.root.rotation.y=Math.atan2(target.root.position.x-p.x,target.root.position.z-p.z);a.play('attack',true);fx.sound('monster',p);}else{if(!goal||flatDist(p,goal)<1.3){if(!a.goal||flatDist(p,a.goal)<1.5||clock>(a.wanderUntil||0)){a.goal=randomGoal(a);a.wanderUntil=clock+6+rnd()*7;}}const dest=goal&&flatDist(p,goal)>1.3?goal:a.goal;const speed=goal?(a.variantSpeed||2.65):.80,v=steer(a,dest,speed,dt);a.velocity.copy(v);const moved=move(a,v.x*dt,v.z*dt,.34);if(moved<.008&&v.length()>.1)a.stuck+=dt;else a.stuck=Math.max(0,a.stuck-dt);if(a.stuck>1.2){a.turn*=-1;a.stuck=0;a.goal=randomGoal(a);}if(v.lengthSq()>.1)a.root.rotation.y+=clamp(wrap(Math.atan2(v.x,v.z)-a.root.rotation.y),-dt*7,dt*7);a.play(moved>.003?(goal?'run':'walk'):'idle');}
- a.pivot.rotation.set((a.hitTime?Math.sin(a.hitTime/.28*Math.PI)*.12:0)+(incident&&a.variant&&a.variant!=='wrapper'&&a.attack>0?Math.sin((.91-a.attack)/.91*Math.PI)*.23:0),0,0);const poseDt=takePoseDelta(a,dt,a.root.position.distanceToSquared(pos),a.attack>0||a.hitTime>0);if(poseDt>0){a.mixer.update(poseDt);framePerf.poses++;}}
+ if(c.stagger>0){a.attack=0;a.monsterMotion='idle';a.velocity.set(0,0,0);}else if(a.attack>0){a.attack-=dt;a.velocity.set(0,0,0);if(a.attack<.43&&!a.hitDone){a.hitDone=true;if(target?.alive&&dist<1.9&&clearLine(chest(a),chest(target))){const d=target.root.position.clone().sub(p).normalize();hurt(target,a.variantDamage||21,d,a,chest(target));}}if(a.attack<=0)a.monsterMotion='idle';}else if(see&&dist<1.45&&clearLine(chest(a),chest(target))){a.attack=.91;a.hitDone=false;a.root.rotation.y=Math.atan2(target.root.position.x-p.x,target.root.position.z-p.z);a.monsterMotion='attack';fx.sound('monster',p);}else{if(!goal||flatDist(p,goal)<1.3){if(!a.goal||flatDist(p,a.goal)<1.5||clock>(a.wanderUntil||0)){a.goal=randomGoal(a);a.wanderUntil=clock+6+rnd()*7;}}const dest=goal&&flatDist(p,goal)>1.3?goal:a.goal;const speed=goal?(a.variantSpeed||2.65):.80,v=steer(a,dest,speed,dt);a.velocity.copy(v);const moved=move(a,v.x*dt,v.z*dt,.34);if(moved<.008&&v.length()>.1)a.stuck+=dt;else a.stuck=Math.max(0,a.stuck-dt);if(a.stuck>1.2){a.turn*=-1;a.stuck=0;a.goal=randomGoal(a);}if(v.lengthSq()>.1)a.root.rotation.y+=clamp(wrap(Math.atan2(v.x,v.z)-a.root.rotation.y),-dt*7,dt*7);a.monsterMotion=moved>.003?(goal?'run':'walk'):'idle';}
+ const custom=a.monsterClips,kind=a.variant;
+ if(custom){
+  a.monsterAge+=dt;
+  const motion=a.monsterMotion||'idle';
+  if(motion==='attack'||c.stagger>0){a.blinkRemaining=0;}
+  else if(a.blinkRemaining>0)a.blinkRemaining=Math.max(0,a.blinkRemaining-dt);
+  else if(a.monsterAge>=a.nextBlink&&custom.blink&&(kind==='vael'||kind==='vaelkor'&&motion==='idle')){
+   const clip=a.actions[custom.blink.toLowerCase()]?.getClip();
+   a.blinkRemaining=clip?.duration||0;
+   a.nextBlink=a.monsterAge+a.blinkRemaining+3.4+rnd()*3.5;
+  }
+  const role=monsterMotionRole(kind,motion,a.blinkRemaining>0),key=(custom[role]||custom.idle).toLowerCase(),changed=a.currentMonsterClip!==key;
+  const action=a.play(key,role==='attack'||role==='blink',role==='blink'||a.currentMonsterRole==='blink'?.045:.11);
+  if(action){
+   const attackRate=role==='attack'?attackAnimationRate(action.getClip().duration):1;
+   const locomotionRate=kind==='vaelkor'&&role==='run'?.85:1;
+   action.setEffectiveTimeScale(attackRate*locomotionRate);
+  }
+  a.currentMonsterClip=key;a.currentMonsterRole=role;
+  const progress=a.attack>0?clamp((.91-a.attack)/.91,0,1):0,hit=a.hitTime?Math.sin(a.hitTime/.28*Math.PI)*.12:0;
+  if(kind==='vael'){
+   const body=eyeBodyMotion(a.monsterAge,a.velocity.length(),progress);
+   a.inner.position.y=a.restInnerY+body.lift;
+   a.pivot.rotation.set(body.pitch+hit,0,body.roll);
+  }else{
+   // Myco has no authored attack: keep actual leg/tentacle motion and add a
+   // bounded body lunge. VaelKor uses its real alert clip instead.
+   const lunge=kind==='myco'?Math.sin(progress*Math.PI):0;
+   a.inner.position.y=a.restInnerY+.055*lunge;
+   a.pivot.rotation.set(hit+.29*lunge,0,0);
+  }
+  const poseDt=takePoseDelta(a,dt,a.root.position.distanceToSquared(pos),changed||role==='blink'||a.attack>0||a.hitTime>0);
+  if(poseDt>0){a.mixer.update(poseDt);framePerf.poses++;}
+ }else{
+  const motion=a.monsterMotion||'idle';a.play(motion,motion==='attack');
+  a.pivot.rotation.set(a.hitTime?Math.sin(a.hitTime/.28*Math.PI)*.12:0,0,0);
+  const poseDt=takePoseDelta(a,dt,a.root.position.distanceToSquared(pos),a.attack>0||a.hitTime>0);
+  if(poseDt>0){a.mixer.update(poseDt);framePerf.poses++;}
+ }
+ }
+
  let reloadRequested=false;
  function playerCommand(dt){const mobile=touch.active?touch.state:null,k=mobile?{stance:false,f:0,r:0,sprintKey:false}:playerMotion(keys),stance=mobile?mobile.stance:k.stance,rotate=mode===2?(Number(keys.has('KeyQ'))-Number(keys.has('KeyE'))+(mobile?.rotate||0))*1.45:0;yaw+=rotate*dt;const {f,r}=mergeMotion(k.f,k.r,mobile,stance),c=hero.c,energy=sprintAvailable(c.stamina,hero.sprintExhausted);hero.sprintExhausted=energy.exhausted;const canSprint=!stance&&energy.available&&fireBuffer<=0,magnitude=Math.hypot(f,r),sprint=canSprint&&k.sprintKey&&magnitude>0,speed=mobile?analogSpeed(magnitude,{stance,canSprint}):(sprint?4.7:stance?1.12:2.65)*magnitude;const scale=magnitude>0?speed/magnitude:0;targetVel.set((-Math.sin(yaw)*f+Math.cos(yaw)*r)*scale,0,(-Math.cos(yaw)*f-Math.sin(yaw)*r)*scale);if(!stance)input.consumeRoll();const req=input.rollAt(clock),turn=input.turnRate(dt,rotate),wantsFire=fireBuffer>0,wantsReload=keys.has('KeyR')||reloadRequested;fireBuffer=Math.max(0,fireBuffer-dt);if(wantsReload&&c.cd<=0&&c.roll<=0&&c.recover<=0&&c.stagger<=0)reloadRequested=false;return {move:targetVel,aimPoint:getAim(),faceYaw:mode===1?movementFacing(hero.root.rotation.y,targetVel.x,targetVel.z,stance||wantsFire||c.cd>.20||!!req,yaw+Math.PI):stance||wantsFire||c.cd>.20||req?undefined:movementFacing(hero.root.rotation.y,targetVel.x,targetVel.z,false,0),turn,aim:stance,fire:wantsFire,reload:wantsReload,roll:req,sprint:!!sprint||!!(mobile&&canSprint&&speed>2.65)};}
  function hudUpdate(){const c=hero.c;$('#hp').textContent=Math.ceil(c.hp)+'%';$('#hpfill').style.width=c.hp+'%';$('#staminafill').style.width=c.stamina+'%';$('#ammo').textContent=c.ammo+' / '+(Number.isFinite(c.reserve)?c.reserve:'∞');$('#rounds').textContent=Array.from({length:R.capacity},(_,i)=>i<c.ammo?'●':'○').join(' ');$('#score').textContent='Устранено '+kills+' · Смертей '+deaths;$('#wave').textContent='СВОБОДНЫЙ БОЙ / '+actors.filter(a=>a.kind==='bot'&&a.alive).length+' БОТОВ / '+actors.filter(a=>a.kind==='monster'&&a.alive).length+' СУЩЕСТВ';$('#mode').textContent=mode===1?'01 / ИЗ-ЗА ПЛЕЧА':'02 / СВЕРХУ · Q/E';$('#action').textContent=!hero.alive?'':c.roll>0?'УКЛОНЕНИЕ':c.recover>0?'ВОССТАНОВЛЕНИЕ':c.reload>0?'СМЕНА МАГАЗИНА…':c.cd>.1?'ОТДАЧА':hero.wantAim?(c.focus>.98?'ПРИЦЕЛ СВЕДЁН':'СВЕДЕНИЕ '+Math.round(c.focus*100)+'%'):'НАВСКИДКУ';$('#damage').style.opacity=damage*.72;dot.hidden=!locked||!hero.alive;dot.style.left=(mode===1?50:retX*100)+'%';dot.style.top=(mode===1?50:retY*100)+'%';const diameter=reticleDiameter(c,hero.wantAim,hero.velocity.length(),innerHeight,camera.fov);dot.style.width=dot.style.height=diameter+'px';dot.classList.toggle('focused',hero.wantAim&&c.focus>.96);dot.classList.toggle('aiming',hero.wantAim);$('#inputstate').textContent='08.9 · '+(hero.gait||'idle').toUpperCase()+' · '+((touch.active?touch.state.stance:keys.has('Space'))?'СТОЙКА ':hero.sprintExhausted?'ВОССТ. СИЛ ':'ХОДЬБА ')+(keys.has('ArrowLeft')||keys.has('KeyA')?'← ':keys.has('ArrowRight')||keys.has('KeyD')?'→ ':'')+' · '+Math.round(c.focus*100)+'% · '+(c.roll>0?'ПЕРЕКАТ':c.recover>0?'ВОССТ.':input.rollAt(clock)?'ОЖИДАНИЕ':'ГОТОВ');dot.style.setProperty('--focus',c.focus.toFixed(3));$('#respawn').hidden=hero.alive||!locked||!!hero.evacuated;if(incident){$('#wave').textContent=incident.hud();$('#score').textContent='СПАСЛОСЬ '+actors.filter(a=>a.evacuated).length+' · ЖИВЫХ '+actors.filter(a=>a.kind!=='monster'&&a.alive).length;if(hero.smokeElapsed>=0)$('#action').textContent='КУРЕНИЕ · '+Math.ceil(15-hero.smokeElapsed)+' с';else if(hero.seated)$('#action').textContent='У КОСТРА';}else $('#respawnTime').textContent=Math.ceil(Math.max(0,hero.respawn));}

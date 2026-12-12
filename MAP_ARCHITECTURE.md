@@ -50,3 +50,6 @@ New independent 128 m forest map and lastbus incident mode. Seven allied bots, s
 
 ## 09.2 — Last Bus forest valley
 240 m heightfield, about 27 m of relief, graded curved bus road, five authored landmarks, forest trails, dense chunked vegetation, localized mist and warm/cool light pockets. Smoking is an explicit idle interruption, resetting the two-second scan delay and immediately selecting the neutral base clip. No changes to the other maps' terrain. Browser visual and performance QA still needed.
+
+## 09.3 — Authored monster animation routing
+Vael uses its single-rig GLB gaze, blink and turning animations with FBX fallback; VaelKor retains the single-rig FBX idle, blink, walk, run and alert clips. MycoCrawler has only idle/run/walk; its attack uses a procedural body lunge over native motion. Explicit clip roles replace generic aliases, and authored alert clips play through their entire duration within the attack window. Browser skinning and visual appearance still require QA.
