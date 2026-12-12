@@ -1,0 +1,4 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {LASTBUS,CAMP,STOP,LANDMARKS,BUS_EDGE,road,roadGrade,groundHeight,roadDistance,reserved,trailMask} from '../lastbus_layout.js';
+test('large traversable terrain, authored landmarks and continuous bus road',()=>{assert.equal(LASTBUS.size,240);let lo=Infinity,hi=-Infinity;for(let x=-108;x<=108;x+=2){for(let z=-108;z<=108;z+=2){const y=groundHeight(x,z);assert.ok(Number.isFinite(y));lo=Math.min(lo,y);hi=Math.max(hi,y);}assert.ok(Math.abs(groundHeight(x,road(x))-roadGrade(x))<1e-8);assert.ok(Math.abs(roadGrade(x+1)-roadGrade(x))<.2);}assert.ok(hi-lo>24);assert.ok(BUS_EDGE>LASTBUS.limit&&BUS_EDGE<LASTBUS.size/2);for(const l of LANDMARKS){assert.ok(reserved(l.x,l.z));assert.ok(Math.abs(groundHeight(l.x,l.z)-l.y)<.1);}assert.ok(trailMask(CAMP.x,CAMP.z)>.99);assert.ok(roadDistance(STOP.x,STOP.z)>4);});

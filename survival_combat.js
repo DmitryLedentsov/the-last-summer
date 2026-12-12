@@ -18,12 +18,12 @@ import {createPlayerInput,keyCode,playerMotion,reticleDiameter} from './player_i
 import {analogSpeed,approach,strideLength,gaitStride,movementFacing,sprintAvailable,createPoseLayer,locomotionMode,legacyLocomotion} from './character_motion.js?v=061';
 import {createLegSolver} from './leg_ik.js?v=061';
 import {botAimProfile,botAimError,botReadyToShoot} from './bot_aim.js?v=079';
-import {IDLE_DELAY,idleActivity,advanceIdle,makeQuietIdle} from './idle_animation.js?v=079';
+import {IDLE_DELAY,idleActivity,advanceIdle,makeQuietIdle} from './idle_animation.js?v=092';
 import {weaponPoseState,boundedAim,poseReach,reloadMotion} from './weapon_pose.js?v=073';
 import {createGraphicsMenu} from './graphics_menu.js?v=090';
 import {createGraphics} from './graphics_presets.js?v=091';
 import {createRenderPose} from './render_pose.js?v=048';
-import {smokingFrame,smokeHeal,isEnemy} from './lastbus_incident.js';
+import {smokingFrame,smokeHeal,isEnemy} from './lastbus_incident.js?v=092';
 import {createTouchControls,mergeMotion} from './touch_controls.js?v=081';
 
 export async function startSurvival({THREE:T,scene,camera,renderer,level,height,free,colliders,terrain,treeBatches,sun,extraTextures=[],vegetation=null,physics=null,localShadowRadius=0,waterLevel=null,staticBatchStats=null,canEnter=()=>true,interactions=[],updateEnvironment=()=>{},incident=null,population={bots:R.botCount,monsters:R.monsterCount}}){
@@ -88,7 +88,7 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
  for(const c of clips){const clip=c.clone();for(const t of clip.tracks){if(t.name.endsWith('.position')&&rootBone&&t.name.slice(0,-9)===rootBone.name){for(let i=0;i<t.values.length;i+=3){const original=V(t.values[i],t.values[i+1],t.values[i+2]);const p=rootBone.position.clone().addScaledVector(localUp,original.sub(rootBone.position).dot(localUp));t.values[i]=p.x;t.values[i+1]=p.y;t.values[i+2]=p.z;}}}actions[c.name.toLowerCase()]=mixer.clipAction(clip);}
  if(kind==='hero'){const idle=Object.entries(actions).find(([k])=>k.includes('idle'))?.[1];if(idle)actions.__quiet=mixer.clipAction(makeQuietIdle(T,idle.getClip(),model));}
  const findAction=keyword=>actions[keyword]? [keyword,actions[keyword]]:Object.entries(actions).find(([k])=>k.includes(keyword));
- let active=null,fading=null,fadeUntil=0;function play(keyword,once=false,fade=.13){const entry=findAction(keyword);if(!entry)return null;const a=entry[1];if(fading&&mixer.time>=fadeUntil){fading.stop();fading=null;}if(a!==active){if(fading){fading.stop();fading=null;}if(active){if(fade>0){active.setEffectiveWeight(1).fadeOut(fade);fading=active;fadeUntil=mixer.time+fade;}else active.stop();}a.reset().setEffectiveTimeScale(1).setEffectiveWeight(1);a.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);a.clampWhenFinished=once;if(active&&fade>0)a.fadeIn(fade);a.play();active=a;}return a;}
+ let active=null,fading=null,fadeUntil=0;function play(keyword,once=false,fade=.13){const entry=findAction(keyword);if(!entry)return null;const a=entry[1];if(fading&&(fade===0||mixer.time>=fadeUntil)){fading.stop();fading=null;}if(a!==active){if(fading){fading.stop();fading=null;}if(active){if(fade>0){active.setEffectiveWeight(1).fadeOut(fade);fading=active;fadeUntil=mixer.time+fade;}else active.stop();}a.reset().setEffectiveTimeScale(1).setEffectiveWeight(1);a.setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);a.clampWhenFinished=once;if(active&&fade>0)a.fadeIn(fade);a.play();active=a;}return a;}
  const pivot=new T.Group();root.remove(inner);pivot.position.y=.88;inner.position.y-=.88;pivot.add(inner);root.add(pivot);return {root,model,inner,pivot,mixer,play,actions,hasClip:keyword=>!!findAction(keyword),resetAnimation(){active=null;fading=null;fadeUntil=0;}};}
  if(!heroSrc.animations.some(c=>/idle/i.test(c.name))||!heroSrc.animations.some(c=>/run/i.test(c.name)))throw Error('Анимации героя не прочитались');if(!monsterSrc.animations.some(c=>/attack/i.test(c.name))||!monsterSrc.animations.some(c=>/run/i.test(c.name)))throw Error('Анимации монстра не прочитались');
  const gunTemplate=prepareMalorian(T,gunSrc,tune(gunTex));
@@ -357,9 +357,9 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
   if(motion.procedural)a.gaitPhase=(a.gaitPhase+.6*measured*dt/strideLength(a.actualSpeed))%1;
   if(!a.wantAim)a.resetGait();
   const activity=idleActivity({commandSpeed:cmd.move.length(),actualSpeed:measured,turnRate:Math.max(Math.abs(aimTurn),Math.abs(wrap(a.root.rotation.y-oldYaw))/dt),ignoreTurn:a===hero,
-   aim:cmd.aim,zoom:a===hero&&aiming,fire:cmd.fire||c.cd>0,reload:cmd.reload||c.reload>0,roll:rolling||!!cmd.roll,recover:blocked||c.recover>0,hit:c.stagger>0||a.hitTime>0});
+   smoking:!!a.smokeVisual?.active,aim:cmd.aim,zoom:a===hero&&aiming,fire:cmd.fire||c.cd>0,reload:cmd.reload||c.reload>0,roll:rolling||!!cmd.roll,recover:blocked||c.recover>0,hit:c.stagger>0||a.hitTime>0});
   a.idleSeconds=advanceIdle(a.idleSeconds,dt,activity);
-  const scanning=a.idleSeconds>=IDLE_DELAY&&!activity,wasScanning=a.scanning;
+  const smoking=!!a.smokeVisual?.active,scanning=!smoking&&a.idleSeconds>=IDLE_DELAY&&!activity,wasScanning=a.scanning;
   a.scanning=scanning;
   const idle=scanning?'idle':'__quiet';
   a.hitTime=Math.max(0,(a.hitTime||0)-dt);
@@ -367,7 +367,7 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
   a.weaponPose=weaponPoseState(c,a.wantAim,a.weaponPose,dt,cmd.fire&&canFire(c)&&!blocked);
   if(poseDt>0){framePerf.poses++;a.poseLayer.restore();
   // Walk/run use the original run action. Sneak uses the v0.5.7 procedural gait over quiet idle.
-  const action=a.play(motion.clip==='run'?'run':idle,false,wasScanning&&!scanning?0:.13);
+  const action=a.play(smoking?'__quiet':motion.clip==='run'?'run':idle,false,smoking||wasScanning&&!scanning?0:.13);
   if(action)action.timeScale=motion.rate;
  {
  a.pivot.rotation.set(0,0,rolling?c.rollSide*progress*Math.PI*2:0);a.pivot.scale.setScalar(1-.27*tuck);a.pivot.position.y=.88-.33*tuck;
@@ -429,7 +429,7 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
  function hudUpdate(){const c=hero.c;$('#hp').textContent=Math.ceil(c.hp)+'%';$('#hpfill').style.width=c.hp+'%';$('#staminafill').style.width=c.stamina+'%';$('#ammo').textContent=c.ammo+' / '+(Number.isFinite(c.reserve)?c.reserve:'∞');$('#rounds').textContent=Array.from({length:R.capacity},(_,i)=>i<c.ammo?'●':'○').join(' ');$('#score').textContent='Устранено '+kills+' · Смертей '+deaths;$('#wave').textContent='СВОБОДНЫЙ БОЙ / '+actors.filter(a=>a.kind==='bot'&&a.alive).length+' БОТОВ / '+actors.filter(a=>a.kind==='monster'&&a.alive).length+' СУЩЕСТВ';$('#mode').textContent=mode===1?'01 / ИЗ-ЗА ПЛЕЧА':'02 / СВЕРХУ · Q/E';$('#action').textContent=!hero.alive?'':c.roll>0?'УКЛОНЕНИЕ':c.recover>0?'ВОССТАНОВЛЕНИЕ':c.reload>0?'СМЕНА МАГАЗИНА…':c.cd>.1?'ОТДАЧА':hero.wantAim?(c.focus>.98?'ПРИЦЕЛ СВЕДЁН':'СВЕДЕНИЕ '+Math.round(c.focus*100)+'%'):'НАВСКИДКУ';$('#damage').style.opacity=damage*.72;dot.hidden=!locked||!hero.alive;dot.style.left=(mode===1?50:retX*100)+'%';dot.style.top=(mode===1?50:retY*100)+'%';const diameter=reticleDiameter(c,hero.wantAim,hero.velocity.length(),innerHeight,camera.fov);dot.style.width=dot.style.height=diameter+'px';dot.classList.toggle('focused',hero.wantAim&&c.focus>.96);dot.classList.toggle('aiming',hero.wantAim);$('#inputstate').textContent='08.9 · '+(hero.gait||'idle').toUpperCase()+' · '+((touch.active?touch.state.stance:keys.has('Space'))?'СТОЙКА ':hero.sprintExhausted?'ВОССТ. СИЛ ':'ХОДЬБА ')+(keys.has('ArrowLeft')||keys.has('KeyA')?'← ':keys.has('ArrowRight')||keys.has('KeyD')?'→ ':'')+' · '+Math.round(c.focus*100)+'% · '+(c.roll>0?'ПЕРЕКАТ':c.recover>0?'ВОССТ.':input.rollAt(clock)?'ОЖИДАНИЕ':'ГОТОВ');dot.style.setProperty('--focus',c.focus.toFixed(3));$('#respawn').hidden=hero.alive||!locked||!!hero.evacuated;if(incident){$('#wave').textContent=incident.hud();$('#score').textContent='СПАСЛОСЬ '+actors.filter(a=>a.evacuated).length+' · ЖИВЫХ '+actors.filter(a=>a.kind!=='monster'&&a.alive).length;if(hero.smokeElapsed>=0)$('#action').textContent='КУРЕНИЕ · '+Math.ceil(15-hero.smokeElapsed)+' с';else if(hero.seated)$('#action').textContent='У КОСТРА';}else $('#respawnTime').textContent=Math.ceil(Math.max(0,hero.respawn));}
  let notice='',noticeUntil=0;
  function nearby(){return interactions.filter(i=>Math.hypot(i.x-pos.x,i.z-pos.z)<(i.radius||2.8)).sort((a,b)=>Math.hypot(a.x-pos.x,a.z-pos.z)-Math.hypot(b.x-pos.x,b.z-pos.z))[0];}
- function smokeToggle(a=hero){if(!incident||!a.alive||a.c.roll>0||a.c.recover>0||a.c.reload>0||a.c.stagger>0)return false;a.smokeElapsed=a.smokeElapsed>=0?-1:0;a.smokeEmit=0;return true;}
+ function smokeToggle(a=hero){if(!incident||!a.alive||a.c.roll>0||a.c.recover>0||a.c.reload>0||a.c.stagger>0)return false;a.smokeElapsed=a.smokeElapsed>=0?-1:0;a.idleSeconds=0;a.scanning=false;a.smokeEmit=0;return true;}
  function board(a){if(!incident?.canBoard(a.root.position)||!a.alive)return false;a.evacuated=true;a.alive=false;a.root.visible=false;a.respawn=Infinity;a.smokeElapsed=-1;if(a.smokeSocket)a.smokeSocket.visible=false;actorGrid.remove(a);return true;}
  function openSeat(a=hero){if(!incident)return null;return incident.seats.filter(s=>Math.hypot(s.x-a.root.position.x,s.z-a.root.position.z)<1.65&&!actors.some(b=>b!==a&&b.alive&&b.seated&&b.seat===s)).sort((s,t)=>Math.hypot(s.x-a.root.position.x,s.z-a.root.position.z)-Math.hypot(t.x-a.root.position.x,t.z-a.root.position.z))[0];}
  function interact(){
