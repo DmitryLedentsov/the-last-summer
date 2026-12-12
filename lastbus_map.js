@@ -166,5 +166,6 @@ const grove=LANDMARKS[3];lamp(grove.x-2,grove.z+1,.75,0x4ab7c9,7,9);lamp(grove.x
 interactions.push({x:grove.x,z:grove.z,radius:4,prompt:'F — осмотреть грибы',message:'Светятся прямо под ногами. Здесь не слышно дороги.'});
 const effects=createLastBusEffects(T,{scene,camera,height,camp,fireAtlas,mushroomSites,rnd,mistSites:[[35,39,12],[48,49,10],[-33,56,11],[-20,-76,12],[7,44,10]]});
 const incident=createIncident({camp,seats,boarding,hasPack,bus,road,height,effects,busEdge:BUS_EDGE});
+if(!free(...level.spawn,.48))throw Error('Last Bus spawn obstructed');
 const physics=createWorldData({id:'lastbus',revision:'incident-02',level,field,colliders});
 export const world={THREE:T,scene,camera,renderer,level,height,free,colliders,terrain,treeBatches:splitStaticInstances(T,scene,treeBatches,40),sun,extraTextures,vegetation,physics,localShadowRadius:36,interactions,incident,updateEnvironment:(dt,now)=>effects.update(dt,now)};

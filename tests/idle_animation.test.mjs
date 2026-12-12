@@ -16,4 +16,4 @@ console.log('PASS two-second idle gate, activity cancellation, static neutral po
 
 assert.equal(idleActivity({turnRate:4,ignoreTurn:true}),false);assert.equal(advanceIdle(IDLE_DELAY,1/60,idleActivity({turnRate:4,ignoreTurn:true})),IDLE_DELAY);assert(idleActivity({turnRate:4,ignoreTurn:true,aim:true}));
 
-test('smoking immediately cancels look-around and resets the idle delay',()=>{assert.equal(idleActivity({smoking:true}),true);assert.equal(advanceIdle(IDLE_DELAY,1/60,idleActivity({smoking:true})),0);assert.equal(advanceIdle(0,1/60,false),1/60);});
+{assert.equal(idleActivity({smoking:true}),true);assert.equal(advanceIdle(IDLE_DELAY,1/60,idleActivity({smoking:true})),0);assert.equal(advanceIdle(0,1/60,false),1/60);}
