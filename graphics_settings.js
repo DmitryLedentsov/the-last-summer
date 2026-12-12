@@ -10,7 +10,9 @@ export const STYLES=Object.freeze([
  variation('DIORAMA LEGACY SOFT',{bloom:.12}),
  variation('DIORAMA LEGACY VOLUME',{}),
  variation('DIORAMA LEGACY AIR',{}),
- variation('SOVIET DIORAMA',{texel:true})
+ variation('SOVIET DITHER',{study:'dither'}),
+ variation('SOVIET PALETTE',{study:'palette'}),
+ variation('SOVIET PSX',{study:'psx'})
 ]);
 export const QUALITIES=Object.freeze([
  {name:'LOW',scale:.7,shadow:512,aa:0,blur:0,bloom:0,anisotropy:2,dpr:1},
@@ -21,15 +23,15 @@ export const QUALITIES=Object.freeze([
 export function graphicsSettings(styleIndex,qualityIndex,{mode=1,zoom=false}={}){
  const s=STYLES[styleIndex],q=QUALITIES[qualityIndex],top=mode===2;
  return {s,q,legacy:!!s.legacy,scale:s.retro?[.5,.65,.8,1][qualityIndex]:q.scale,
-  aa:s.retro?0:q.aa,blur:Math.min(1,s.blur*q.blur*(top?1.25:zoom?.35:.85)),
+  aa:s.retro||s.study?0:q.aa,blur:Math.min(1,s.blur*q.blur*(top?1.25:zoom?.35:.85)),
   bloom:s.bloom*q.bloom,grade:q.aa?s.grade:0,ao:false,
-  ...(s.texel?{texel:true}:{}),
+  ...(s.study?{study:s.study,retroHeight:[240,300,360,480][qualityIndex]}:{}),
   near:(top?23:zoom?42:25)+(s.nearOffset||0),far:(top?53:zoom?115:85)+(s.farOffset||0),
   lens:1};
 }
 export function findStyle(name){
  const key=String(name||'').toUpperCase();
- const aliases={'DIORAMA':'DIORAMA LEGACY','DIORAMA MINIATURE':'DIORAMA LEGACY CLEAR','DIORAMA CONTRAST':'DIORAMA LEGACY VOLUME','DIORAMA DREAM':'DIORAMA LEGACY SOFT','DIORAMA TOYBOX':'DIORAMA LEGACY AIR','LEGACY CLEAR':'DIORAMA LEGACY CLEAR','LEGACY SOFT':'DIORAMA LEGACY SOFT','LEGACY VOLUME':'DIORAMA LEGACY VOLUME','LEGACY AIR':'DIORAMA LEGACY AIR'};
+ const aliases={'SOVIET DIORAMA':'SOVIET DITHER','DIORAMA':'DIORAMA LEGACY','DIORAMA MINIATURE':'DIORAMA LEGACY CLEAR','DIORAMA CONTRAST':'DIORAMA LEGACY VOLUME','DIORAMA DREAM':'DIORAMA LEGACY SOFT','DIORAMA TOYBOX':'DIORAMA LEGACY AIR','LEGACY CLEAR':'DIORAMA LEGACY CLEAR','LEGACY SOFT':'DIORAMA LEGACY SOFT','LEGACY VOLUME':'DIORAMA LEGACY VOLUME','LEGACY AIR':'DIORAMA LEGACY AIR'};
  return STYLES.findIndex(s=>s.name===(aliases[key]||key));
 }
 export function collectTextures(scene,extras=[]){
@@ -58,4 +60,4 @@ export function createTextureProfiles(T,textures,maxAnisotropy){
 
 
 export const DEFAULT_GRAPHICS=Object.freeze({style:1,quality:1,grassDistance:52,simpleBlood:false,advancedMuzzle:true});
-export function normalizeGraphics(input={}){const bounded=(x,n,d)=>Number.isInteger(x)&&x>=0&&x<n?x:d;return {style:input?.style===7||input?.style===8?6:bounded(input?.style,STYLES.length,DEFAULT_GRAPHICS.style),quality:bounded(input?.quality,QUALITIES.length,DEFAULT_GRAPHICS.quality),grassDistance:Number.isFinite(input?.grassDistance)?Math.max(15,Math.min(80,Math.round(input.grassDistance))):DEFAULT_GRAPHICS.grassDistance,simpleBlood:typeof input?.simpleBlood==='boolean'?input.simpleBlood:DEFAULT_GRAPHICS.simpleBlood,advancedMuzzle:typeof input?.advancedMuzzle==='boolean'?input.advancedMuzzle:DEFAULT_GRAPHICS.advancedMuzzle};}
+export function normalizeGraphics(input={}){const bounded=(x,n,d)=>Number.isInteger(x)&&x>=0&&x<n?x:d;return {style:bounded(input?.style,STYLES.length,DEFAULT_GRAPHICS.style),quality:bounded(input?.quality,QUALITIES.length,DEFAULT_GRAPHICS.quality),grassDistance:Number.isFinite(input?.grassDistance)?Math.max(15,Math.min(80,Math.round(input.grassDistance))):DEFAULT_GRAPHICS.grassDistance,simpleBlood:typeof input?.simpleBlood==='boolean'?input.simpleBlood:DEFAULT_GRAPHICS.simpleBlood,advancedMuzzle:typeof input?.advancedMuzzle==='boolean'?input.advancedMuzzle:DEFAULT_GRAPHICS.advancedMuzzle};}

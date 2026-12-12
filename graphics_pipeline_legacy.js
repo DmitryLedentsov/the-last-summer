@@ -1,5 +1,6 @@
 import {SMAAPass} from 'three/addons/postprocessing/SMAAPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {createRetroOutput,retroDimensions} from './retro_studies.js?v=090';
 // Downsampled blur pyramid inspired by Ballistica. The sharp beauty buffer is retained.
 const vertex='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
 const down=
@@ -19,7 +20,7 @@ const composite=[
  'col=mix(col,col*vec3(.98,1.01,1.045),grade)*(1.-.12*v*grade);gl_FragColor=vec4(col,1.);}'
 ].join('\n');
 export function createPipeline(T,renderer,scene,camera){
- let width=0,height=0,beauty,combined,aaTarget,pyramid=[],smaa,output,downMat,mixMat,quad,screen,screenCamera;
+ let width=0,height=0,beauty,combined,aaTarget,pyramid=[],smaa,output,retroOutput,downMat,mixMat,quad,screen,screenCamera;
  const hdr=renderer.extensions.has('EXT_color_buffer_float');
  function target(w,h,depth=false){
   const r=new T.WebGLRenderTarget(w,h,{type:hdr?T.HalfFloatType:T.UnsignedByteType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:depth,stencilBuffer:false});
@@ -27,9 +28,9 @@ export function createPipeline(T,renderer,scene,camera){
   return r;
  }
  function dispose(){
-  smaa?.dispose();output?.dispose();downMat?.dispose();mixMat?.dispose();quad?.geometry.dispose();
+  smaa?.dispose();output?.dispose();retroOutput?.dispose();downMat?.dispose();mixMat?.dispose();quad?.geometry.dispose();
   for(const r of [beauty,combined,aaTarget,...pyramid])r?.dispose();
-  beauty=combined=aaTarget=smaa=output=downMat=mixMat=quad=screen=screenCamera=null;pyramid=[];width=height=0;
+  beauty=combined=aaTarget=smaa=output=retroOutput=downMat=mixMat=quad=screen=screenCamera=null;pyramid=[];width=height=0;
  }
  function init(w,h){
   if(beauty&&width===w&&height===h)return;
@@ -45,7 +46,8 @@ export function createPipeline(T,renderer,scene,camera){
  }
  function pass(mat,dest){quad.material=mat;renderer.setRenderTarget(dest);renderer.render(screen,screenCamera);}
  function render(cfg,w,h,onScene=null){
-  init(w,h);renderer.setRenderTarget(beauty);const start=onScene?performance.now():0;renderer.render(scene,camera);if(onScene)onScene(performance.now()-start);
+  const dims=retroDimensions(w,h,cfg.study==='psx'?cfg.retroHeight:0);
+  w=dims.width;h=dims.height;init(w,h);renderer.setRenderTarget(beauty);const start=onScene?performance.now():0;renderer.render(scene,camera);if(onScene)onScene(performance.now()-start);
   let src=beauty;
   if(cfg.blur||cfg.bloom||cfg.grade){
    let previous=src;
@@ -57,7 +59,12 @@ export function createPipeline(T,renderer,scene,camera){
    pass(material,combined);src=combined;
   }
   if(cfg.aa){if(!smaa)smaa=new SMAAPass(w,h);if(smaa.areaTexture.image?.complete&&smaa.searchTexture.image?.complete&&smaa.areaTexture.image.naturalWidth&&smaa.searchTexture.image.naturalWidth){smaa.render(renderer,aaTarget,src);src=aaTarget;}}
-  output.render(renderer,null,src);
+  if(cfg.study){
+   if(!retroOutput)retroOutput=createRetroOutput(T,OutputPass);
+   retroOutput.uniforms.tlsGrid.value.set(w,h);retroOutput.uniforms.tlsBlock.value=dims.block;
+   retroOutput.uniforms.tlsMode.value=cfg.study==='dither'?1:cfg.study==='palette'?2:3;
+   retroOutput.render(renderer,null,src);
+  }else output.render(renderer,null,src);
  }
  return {render,dispose,supported:hdr};
 }
