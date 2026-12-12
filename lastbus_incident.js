@@ -24,7 +24,7 @@ export function createIncident({camp,seats,boarding,hasPack,bus,road,height,effe
   const z=road(x);bus.position.set(x,height(x,z),z);const dx=-.2,dz=road(x+dx)-z;bus.rotation.y=Math.atan2(dx,dz);bus.updateMatrixWorld(true);
  }
  const phase=()=>busPhase(clock,times);
- return {camp,seats,boarding,hasPack,effects,times,fast,nextWave,tick,phase,
+ return {camp,seats,boarding,hasPack,bus,effects,times,fast,nextWave,tick,phase,
   get clock(){return clock;},get ended(){return ended;},get reason(){return reason;},finish(why){ended=true;reason=why;},canBoard(p){return phase()==='boarding'&&Math.hypot(p.x-boarding.x,p.z-boarding.z)<2.2;},
   hud(){const phaseNow=phase(),remaining=Math.ceil(Math.max(0,(phaseNow==='boarding'?times.leave:times.arrive)-clock)),fmt=Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');return phaseNow==='waiting'?'ДОЖДИТЕСЬ АВТОБУСА · '+fmt:phaseNow==='approaching'?'ФАРЫ НА ДОРОГЕ · '+fmt:phaseNow==='boarding'?'АВТОБУС У ОСТАНОВКИ · '+fmt:phaseNow==='departing'?'ПОСЛЕДНИЙ РЕЙС УХОДИТ':'РЕЙС ЗАВЕРШЁН';}
  };
