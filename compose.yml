@@ -1,0 +1,38 @@
+services:
+  main:
+    build:
+      context: .
+      dockerfile: Dockerfile.online
+      target: main
+      secrets: [mf_github_token]
+    environment:
+      SECURITY_JWT_SECRET: ${SECURITY_JWT_SECRET:?set SECURITY_JWT_SECRET}
+      MF_INTERNAL_SERVICE_TOKEN: ${MF_INTERNAL_SERVICE_TOKEN:?set MF_INTERNAL_SERVICE_TOKEN}
+    volumes:
+      - database:/app/data
+  game:
+    build:
+      context: .
+      dockerfile: Dockerfile.online
+      target: game
+      secrets: [mf_github_token]
+    environment:
+      SECURITY_JWT_SECRET: ${SECURITY_JWT_SECRET:?set SECURITY_JWT_SECRET}
+      MF_INTERNAL_SERVICE_TOKEN: ${MF_INTERNAL_SERVICE_TOKEN:?set MF_INTERNAL_SERVICE_TOKEN}
+      MF_GAME_SERVICE_MAIN_SERVICE_URL: http://main:8081
+      MF_GAME_SERVICE_PUBLIC_HTTP_URL: ${PUBLIC_URL:-http://localhost:8080}
+      MF_GAME_SERVICE_PUBLIC_WS_URL: ${PUBLIC_URL:-http://localhost:8080}
+    depends_on: [main]
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.online
+      target: frontend
+      secrets: [mf_github_token]
+    ports: ["8080:80"]
+    depends_on: [main, game]
+volumes:
+  database:
+secrets:
+  mf_github_token:
+    environment: MF_GITHUB_TOKEN

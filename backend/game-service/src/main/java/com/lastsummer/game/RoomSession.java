@@ -39,8 +39,9 @@ abstract class RoomSession implements ConfiguredGameSession<RoomConfig> {
  }
  @Override public void tick(Tick tick){
   battle.tick(tick.deltaSeconds());
-  double now=tick.nowEpochMs()/1000.0;publicationElapsed+=tick.deltaSeconds();
-  if(!publishedPhase.equals(battle.phase())||battle.phase().equals("RUNNING")&&publicationElapsed>=.05-1e-8){publicationElapsed%=.05;publish();}
+  double now=tick.nowEpochMs()/1000.0;
+  if(!publishedPhase.equals(battle.phase())){publicationElapsed=0;publish();}
+  else if(battle.phase().equals("RUNNING")){publicationElapsed+=tick.deltaSeconds();if(publicationElapsed>=.05-1e-8){publicationElapsed=Math.max(0,publicationElapsed-.05);publish();}}
   if(battle.phase().equals("FINISHED")){if(finishedAt<0)finishedAt=now;if(now-finishedAt>=12)ended=true;}
  }
  private void publish(){publishedPhase=battle.phase();context.setState("world",battle.wireSnapshot());}

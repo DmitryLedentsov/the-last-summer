@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1.7
+FROM node:22-bookworm AS framework
+RUN --mount=type=secret,id=mf_github_token,required=true \
+    git init /framework && \
+    git -C /framework -c http.extraHeader="Authorization: Basic $(printf 'x-access-token:%s' "$(cat /run/secrets/mf_github_token)" | base64 -w0)" fetch --depth=1 https://github.com/DmitryLedentsov/multiplayer-framework.git 1221104f36d7aa2ed159f9cbaf237a42ee09bd93 && \
+    git -C /framework checkout --detach FETCH_HEAD && rm -rf /framework/.git
+
+FROM node:22-bookworm AS assets
+WORKDIR /app
+COPY package.json ./
+RUN npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+COPY . .
+COPY --from=framework /framework /framework
+RUN MF_SOURCE_DIR=/framework npm run prepare:online && npm run export:maps
+
+FROM maven:3.9-eclipse-temurin-17 AS backend
+WORKDIR /app
+COPY --from=framework /framework /framework
+RUN mvn -B -DskipTests install -f /framework/pom.xml
+COPY pom.xml ./
+COPY backend backend
+RUN mvn -B verify
+
+FROM eclipse-temurin:17-jre AS main
+WORKDIR /app
+COPY --from=backend /app/backend/main-service/target/tls-main-service.jar app.jar
+EXPOSE 8081
+ENTRYPOINT ["java","-jar","app.jar"]
+
+FROM eclipse-temurin:17-jre AS game
+WORKDIR /app
+COPY --from=backend /app/backend/game-service/target/tls-game-service.jar app.jar
+COPY --from=assets /app/dist/physics /app/dist/physics
+EXPOSE 8082
+ENTRYPOINT ["java","-jar","app.jar"]
+
+FROM nginx:stable-alpine AS frontend
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=assets /app/*.html /app/*.js /app/*.css /usr/share/nginx/html/
+COPY --from=assets /app/assets /usr/share/nginx/html/assets
+COPY --from=assets /app/vendor /usr/share/nginx/html/vendor

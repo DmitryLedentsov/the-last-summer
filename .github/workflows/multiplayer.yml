@@ -1,0 +1,104 @@
+name: Multiplayer verification
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Compile authoritative core and benchmark
+        run: |
+          mkdir -p /tmp/tls-classes
+          javac -d /tmp/tls-classes backend/game-service/src/main/java/com/lastsummer/game/{Arena,ArenaFile,Battle}.java backend/game-service/src/test/java/com/lastsummer/game/BattleBenchmark.java
+          java -cp /tmp/tls-classes com.lastsummer.game.BattleBenchmark | tee /tmp/benchmark.txt
+  maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run export:maps
+      - name: Benchmark on exported Last Bus
+        run: |
+          mkdir -p /tmp/tls-classes
+          javac -d /tmp/tls-classes backend/game-service/src/main/java/com/lastsummer/game/{Arena,ArenaFile,Battle}.java backend/game-service/src/test/java/com/lastsummer/game/BattleBenchmark.java
+          java -cp /tmp/tls-classes com.lastsummer.game.BattleBenchmark dist/physics/lastbus.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multiplayer-physics
+          path: dist/physics/*.bin
+          if-no-files-found: error
+  integration:
+    needs: maps
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MF_TOKEN: ${{ secrets.MF_GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Private dependency prerequisite
+        if: env.MF_TOKEN == ''
+        run: echo "::warning::Set MF_GITHUB_TOKEN with read access to multiplayer-framework to enable the integration job."
+      - uses: actions/checkout@v4
+        if: env.MF_TOKEN != ''
+        with:
+          repository: DmitryLedentsov/multiplayer-framework
+          ref: 1221104f36d7aa2ed159f9cbaf237a42ee09bd93
+          token: ${{ secrets.MF_GITHUB_TOKEN }}
+          path: .framework
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        if: env.MF_TOKEN != ''
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        if: env.MF_TOKEN != ''
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        if: env.MF_TOKEN != ''
+        with:
+          name: multiplayer-physics
+          path: dist/physics
+      - if: env.MF_TOKEN != ''
+        run: mvn -B -DskipTests install -f .framework/pom.xml
+      - if: env.MF_TOKEN != ''
+        run: mvn -B verify
+      - if: env.MF_TOKEN != ''
+        run: |
+          npm install --no-audit --no-fund
+          MF_SOURCE_DIR="$PWD/.framework" npm run prepare:online
+      - name: Real two-client integration
+        if: env.MF_TOKEN != ''
+        env:
+          SECURITY_JWT_SECRET: integration-test-secret-at-least-32-characters
+          MF_INTERNAL_SERVICE_TOKEN: integration-only-secret
+          TLS_DATABASE_URL: jdbc:h2:mem:integration;DB_CLOSE_DELAY=-1
+        run: |
+          java -jar backend/main-service/target/tls-main-service.jar >/tmp/main.log 2>&1 &
+          MAIN_PID=$!
+          java -jar backend/game-service/target/tls-game-service.jar >/tmp/game.log 2>&1 &
+          GAME_PID=$!
+          trap 'kill $MAIN_PID $GAME_PID 2>/dev/null || true; tail -100 /tmp/main.log; tail -100 /tmp/game.log' EXIT
+          node tools/online_e2e.mjs
