@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   simulation:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -24,7 +24,7 @@ jobs:
           javac -d /tmp/tls-classes backend/game-service/src/main/java/com/lastsummer/game/{Arena,ArenaFile,Battle}.java backend/game-service/src/test/java/com/lastsummer/game/BattleBenchmark.java
           java -cp /tmp/tls-classes com.lastsummer.game.BattleBenchmark | tee /tmp/benchmark.txt
   maps:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
           if-no-files-found: error
   integration:
     needs: maps
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       MF_TOKEN: ${{ secrets.MF_GITHUB_TOKEN }}

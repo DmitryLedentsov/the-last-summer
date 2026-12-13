@@ -14,7 +14,7 @@ try{
  for(const id of Object.keys(MAPS)){
   const page=await browser.newPage({viewport:{width:320,height:240}});const start=performance.now();
   page.on('pageerror',e=>console.error(id,e.message));
-  await page.goto('http://127.0.0.1:'+server.address().port+'/tools/map-export.html?map='+id);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/tools/map-export.html?map='+id,{waitUntil:'domcontentloaded',timeout:120000});
   await page.waitForFunction(()=>window.exportedPhysics||window.exportError,{},{timeout:180000});
   const result=await page.evaluate(()=>window.exportError?{error:window.exportError}:window.exportedPhysics);
   if(result.error)throw Error(id+': '+result.error);
