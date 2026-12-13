@@ -12,7 +12,7 @@ import java.util.*;
 public final class MapStore {
  public static final Set<String> IDS=Set.of("lastbus","sunset","mist","twilight","courtyard","mindbreak","yard","outskirts","swamp","demo");
  private final Map<String,Arena> maps;
- public MapStore(ObjectMapper json,@Value("\${tls.maps:dist/physics}") String directory) throws IOException {
+ public MapStore(ObjectMapper json,@Value("${tls.maps:dist/physics}") String directory) throws IOException {
   Map<String,Arena> loaded=new HashMap<>();
   for(String id:IDS){
    Path path=Path.of(directory,id+".json");
