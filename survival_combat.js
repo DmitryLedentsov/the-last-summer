@@ -665,7 +665,7 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
   const smoking=v.smoke>=0,activity=idleActivity({actualSpeed:speed,aim:v.aim,fire:v.cd>0,reload:v.reload>0,roll:rolling,recover:blocked,smoking});
   a.idleSeconds=advanceIdle(a.idleSeconds,dt,activity);const scanning=!smoking&&a.idleSeconds>=IDLE_DELAY&&!activity,was=a.scanning;a.scanning=scanning;
   const clip=smoking?'__quiet':motion.clip==='run'?'run':scanning?'idle':'__quiet',key=clip+':'+rolling+':'+v.aim+':'+(v.reload>0)+':'+a.seated;
-  const poseDt=takePoseDelta(a,dt,a.root.position.distanceToSquared(pos),a.poseKey!==key||a.hitTime>0);a.poseKey=key;
+  const poseDt=takePoseDelta(a,dt,Math.max(18**2,a.root.position.distanceToSquared(pos)),a.poseKey!==key||a.hitTime>0);a.poseKey=key;
   a.c.recoil=Math.max(0,a.c.recoil-dt*4.1);a.weaponPose=weaponPoseState(a.c,a.wantAim,a.weaponPose,dt,false);
   if(poseDt>0){framePerf.poses++;a.poseLayer.restore();
    const action=a.play(clip,false,smoking||was&&!scanning?0:.13);if(action)action.timeScale=motion.rate;
@@ -769,7 +769,7 @@ export async function startSurvival({THREE:T,scene,camera,renderer,level,height,
    feedback.render(dt);fx.present(dt);applyCombatPresentation();
    const beforeRender=performance.now();profiler.beforeRender();try{graphics.render(mode,aiming,profiler.detailed);}finally{profiler.afterRender();camera.quaternion.copy(q);camera.updateMatrixWorld(true);}profiler.sample(realDt,beforeRender-startSim,performance.now()-beforeRender,graphics.label,profiler.detailed?{...framePerf,graphics:graphics.diagnostics(),effects:fx.stats(),actors:actors.filter(a=>a.alive).length,corpses:corpses.length,bullets:projectiles.length,colliders:colliders.length,staticBatchStats,map:level.title,view:mode,zoom:aiming}:null);
    } finally {restoreCombatPresentation();if(restorePose)playerRenderPose.restore();}
-  }else{acc=0;if(network&&dt>0){simulateOnline(dt,false);cameraUpdate(dt);onlineHud();}playerRenderPose.capturePrevious();updateEnvironment(dt,now);fx.present(dt);graphics.render(mode,aiming);}
+  }else{acc=0;if(network&&dt>0){simulateOnline(dt,false);cameraUpdate(dt);if(now-lastHUD>=50){onlineHud();lastHUD=now;}}playerRenderPose.capturePrevious();updateEnvironment(dt,now);fx.present(dt);graphics.render(mode,aiming);}
  });
  let disposed=false;
  function dispose(){if(disposed)return;disposed=true;incidentResult?.remove();smokeButton?.remove();onlineUI?.remove();if(network)void network.close();if(smokeFx&&!incident)smokeFx.dispose();for(const pool of onlinePools.values())for(const a of pool){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.model);}renderer.setAnimationLoop(null);lifetime.abort();if(document.pointerLockElement===renderer.domElement)document.exitPointerLock();touch.dispose();graphicsMenu.dispose();profiler.dispose();feedback.dispose();fx.dispose();start.onclick=null;$('#open-settings').onclick=null;graphics.dispose();for(const a of actors){a.mixer.stopAllAction();a.mixer.uncacheRoot(a.model);}disposeResources([scene,heroSrc,monsterSrc,gunSrc,gunTemplate,...extraSources,...tracerPool.map(t=>t.g)],extraTextures);renderer.dispose();renderer.domElement.remove();scene.clear();}

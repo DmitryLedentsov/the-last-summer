@@ -8,4 +8,5 @@ public interface Arena {
  boolean free(double x,double z,double radius);
  /** Returns first obstruction along a normalized ray, or max. */
  double ray(double x,double y,double z,double dx,double dy,double dz,double max,double step);
+ default double[] waypoint(double x,double z,double tx,double tz){return new double[]{tx,tz};}
 }

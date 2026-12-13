@@ -20,7 +20,7 @@ public final class Battle {
  static final class Fighter {
   final String id,name,kind,variant;final boolean bot;final int slot;
   double x,y,z,yaw,vx,vz,hp=100,stamina=100,focus,cd,reload,roll,recover,regen,stagger,smoke=-1,attack,fireBuffer,rollYaw,aiAt,seenAt,disconnected=-1,deadAt=-1;
-  double ax,ay,az,stuck,avoidUntil,avoidAngle;
+  double ax,ay,az,stuck,avoidUntil,avoidAngle,navX,navZ,navUntil;
   int ammo=6,seat=-1,rollSide,rollRequest,kills;
   long ack=-1; boolean alive=true,evacuated,aim,sprint,hitDone;
   Input input=new Input(-1,0,0,0,1,1,0,false,false,false,false,0);
@@ -38,7 +38,7 @@ public final class Battle {
  private final BiConsumer<String,Object> event;
  private final LinkedHashMap<String,Fighter> fighters=new LinkedHashMap<>();
  private final ArrayList<Bullet> bullets=new ArrayList<>(MAX_BULLETS);
- private String phase="WAITING",winner="";private long tick,shotId;private double time;private int wave,monsterId,escaped,nextSlot;
+ private String phase="WAITING",winner="";private long tick,shotId;private double time;private int wave,monsterId,escaped,nextSlot,navBudget;
  public Battle(Arena map,boolean siege,int capacity,long seed,BiConsumer<String,Object> event){this.map=map;this.siege=siege;this.capacity=capacity;this.rng=new Random(seed);this.event=event;}
  public String phase(){return phase;} public double time(){return time;} public int humans(){return (int)fighters.values().stream().filter(a->!a.monster()).count();}
  private static double clamp(double v,double a,double b){return Math.max(a,Math.min(b,v));}
@@ -64,7 +64,7 @@ public final class Battle {
   return false;
  }
  public void join(String id,String name,boolean bot){
-  Fighter known=fighters.get(id);if(known!=null){known.disconnected=-1;known.input=new Input(known.ack,0,0,known.ax,known.ay,known.az,known.yaw,false,false,false,false,0);return;}
+  Fighter known=fighters.get(id);if(known!=null){known.disconnected=-1;known.ack=-1;known.input=new Input(known.ack,0,0,known.ax,known.ay,known.az,known.yaw,false,false,false,false,0);return;}
   if(!phase.equals("WAITING")||humans()>=capacity)return;
   int slot=nextSlot++;Fighter a=new Fighter(id,name,"human",slot%2==0?"light":"heavy",bot,slot);
   if(spawn(a))fighters.put(id,a);
@@ -106,11 +106,16 @@ public final class Battle {
  private double chest(Fighter a){return a.y+(a.monster()?a.height()*.52:1.15-(a.seat>=0?.36:0)-(a.aim?.10:0));}
  private boolean clear(Fighter a,Fighter b){double x=b.x-a.x,y=chest(b)-chest(a),z=b.z-a.z,d=Math.sqrt(x*x+y*y+z*z);return d<.15||map.ray(a.x,chest(a),a.z,x/d,y/d,z/d,d,.32)>=d-.15;}
  private Fighter nearest(Fighter a){Fighter best=null;double d=Double.POSITIVE_INFINITY;for(Fighter b:fighters.values())if(enemy(a,b)){double q=sq(a.x-b.x)+sq(a.z-b.z);if(q<d){d=q;best=b;}}return best;}
+ private static final double[] STEER_OFFSETS={0,.45,-.45,.9,-.9,1.5,-1.5,2.3,-2.3,Math.PI},HIT_HEIGHTS={.43,.94,1.42};
  private double steer(Fighter a,double tx,double tz,double speed){
+  if(a.stuck>.65&&time>=a.navUntil&&navBudget>0){
+   navBudget--;double[] point=map.waypoint(a.x,a.z,tx,tz);a.navX=point[0];a.navZ=point[1];a.navUntil=time+1.1;a.avoidUntil=0;
+  }
+  if(time<a.navUntil&&Math.hypot(a.navX-a.x,a.navZ-a.z)>.6){tx=a.navX;tz=a.navZ;}
   double desired=Math.atan2(tx-a.x,tz-a.z);
-  if(a.stuck>1.0&&time>=a.avoidUntil){a.avoidAngle=(rng.nextBoolean()?1:-1)*(1.35+rng.nextDouble()*.9);a.avoidUntil=time+1.4;a.stuck=0;}
+  if(a.stuck>1.0&&time>=a.avoidUntil&&time>=a.navUntil){a.avoidAngle=(rng.nextBoolean()?1:-1)*(1.35+rng.nextDouble()*.9);a.avoidUntil=time+1.4;a.stuck=0;}
   if(time<a.avoidUntil)desired+=a.avoidAngle;
-  for(double off:new double[]{0,.45,-.45,.9,-.9,1.5,-1.5,2.3,-2.3,Math.PI}){
+  for(double off:STEER_OFFSETS){
    double ang=desired+off,xx=a.x+Math.sin(ang)*1.05,zz=a.z+Math.cos(ang)*1.05;
    if(map.free(xx,zz,.4)&&!occupied(a,xx,zz,.33)&&Math.abs(map.height(xx,zz)-a.y)<1.6)return ang;
   }return desired;
@@ -189,7 +194,7 @@ public final class Battle {
    Bullet b=bullets.get(i);double dist=Math.min(b.left,82*dt),wall=map.ray(b.x,b.y,b.z,b.dx,b.dy,b.dz,dist,.075),best=wall;Fighter hit=null;
    for(Fighter a:fighters.values())if(enemy(b.owner,a)&&Math.abs(a.x-b.x)<dist+1&&Math.abs(a.z-b.z)<dist+1){
     double scale=a.monster()?a.height()/1.78:1,drop=a.seat>=0?.36:a.roll>0?.5:0;
-    for(double y:new double[]{.43,.94,1.42}){double t=sphere(b,a.x,a.y+Math.max(.18,y*scale-drop),a.z,.31*Math.max(.65,scale),best);if(t<best){best=t;hit=a;}}
+    for(double y:HIT_HEIGHTS){double t=sphere(b,a.x,a.y+Math.max(.18,y*scale-drop),a.z,.31*Math.max(.65,scale),best);if(t<best){best=t;hit=a;}}
    }
    if(hit!=null||wall<dist-.0001){event.accept("IMPACT",new Impact(b.id,hit==null?"":hit.id,b.x+b.dx*best,b.y+b.dy*best,b.z+b.dz*best,b.dx,b.dy,b.dz));if(hit!=null)hurt(hit,b.owner,35);bullets.remove(i);continue;}
    b.x+=b.dx*dist;b.y+=b.dy*dist;b.z+=b.dz*dist;b.left-=dist;if(b.left<=0)bullets.remove(i);
@@ -214,7 +219,7 @@ public final class Battle {
   }
  }
  public void tick(double dt){
-  tick++;if(!phase.equals("RUNNING"))return;dt=clamp(dt,0,.05);time+=dt;
+  tick++;if(!phase.equals("RUNNING"))return;dt=clamp(dt,0,.05);time+=dt;navBudget=2;
   if(siege){fighters.values().removeIf(a->a.monster()&&!a.alive&&time-a.deadAt>3);while(wave<WAVE_TIME.length&&time>=WAVE_TIME[wave])spawnWave(WAVE_SIZE[wave++]);}
   for(Fighter a:fighters.values())if(a.alive){if(a.monster())monster(a,dt);else armed(a,dt);}
   projectiles(dt);
@@ -222,8 +227,17 @@ public final class Battle {
   if(siege){if(time>=500||alive==0&&escaped==0)finish("");}
   else if(alive<=1||time>=900)finish(alive==1?last:"");
  }
+ public void cancel(){if(!phase.equals("FINISHED"))finish("");}
  private void finish(String id){phase="FINISHED";winner=id;bullets.clear();event.accept("FINISHED",Map.of("winner",id,"escaped",escaped));}
  private static double q(double v){return Math.rint(v*1000)/1000;}
+ public record WireSnapshot(long tick,double clock,String phase,String winner,int escaped,List<Object[]> actors){}
+ /** The positional wire layout is versioned in network_tracks.js. Avoid sending
+     thirty repeated property names for every actor on every snapshot. */
+ public WireSnapshot wireSnapshot(){
+  List<Object[]> out=new ArrayList<>(fighters.size());
+  for(Fighter a:fighters.values())out.add(new Object[]{a.id,a.name,a.kind,a.variant,a.bot,a.alive,a.evacuated,q(a.x),q(a.y),q(a.z),q(a.yaw),q(a.vx),q(a.vz),q(a.ax),q(a.ay),q(a.az),q(a.hp),a.ammo,q(a.stamina),q(a.focus),q(a.cd),q(a.reload),q(a.roll),a.rollSide,q(a.recover),a.aim,a.sprint,q(a.smoke),a.seat,q(a.attack),a.ack,a.kills});
+  return new WireSnapshot(tick,q(time),phase,winner,escaped,List.copyOf(out));
+ }
  public Snapshot snapshot(){
   List<View> out=new ArrayList<>(fighters.size());
   for(Fighter a:fighters.values())out.add(new View(a.id,a.name,a.kind,a.variant,a.bot,a.alive,a.evacuated,q(a.x),q(a.y),q(a.z),q(a.yaw),q(a.vx),q(a.vz),q(a.ax),q(a.ay),q(a.az),q(a.hp),a.ammo,q(a.stamina),q(a.focus),q(a.cd),q(a.reload),q(a.roll),a.rollSide,q(a.recover),a.aim,a.sprint,q(a.smoke),a.seat,q(a.attack),a.ack,a.kills));

@@ -1,5 +1,7 @@
 // Fixed-rate snapshot buffer. Remote actors interpolate on one shared server
 // timeline; the local player is predicted independently and never waits for RTT.
+export const ACTOR_FIELDS=Object.freeze('id name kind variant bot alive evacuated x y z yaw vx vz ax ay az hp ammo stamina focus cd reload roll rollSide recover aim sprint smoke seat attack ack kills'.split(' '));
+export function decodeWorld(world){if(!world||!Array.isArray(world.actors))return null;return {...world,actors:world.actors.map(a=>Array.isArray(a)?Object.fromEntries(ACTOR_FIELDS.map((k,i)=>[k,a[i]])):a)};}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const mix=(a,b,t)=>a+(b-a)*t;
 const angle=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
@@ -42,7 +44,7 @@ export function createInputBuffer(send,interval=.05){
  }
  function ack(n){while(pending.length&&pending[0].value.seq<=n)pending.shift();}
  function clear(){pending=[];elapsed=0;fire=false;roll=0;}
- return {tick,ack,clear,neutral(){if(last)tick(0,{...last,mx:0,mz:0,fire:false,reload:false,roll:0,aim:false,sprint:false},true);},get pending(){return pending;},get elapsed(){return elapsed;}};
+ return {tick,ack,clear,neutral(){fire=false;roll=0;if(last)tick(0,{...last,mx:0,mz:0,fire:false,reload:false,roll:0,aim:false,sprint:false},true);},get pending(){return pending;},get elapsed(){return elapsed;}};
 }
 // Approximate replay of unacknowledged movement, limited to 250ms. All accepted
 // health, ammo and hits remain server-owned; large errors are hard corrected.

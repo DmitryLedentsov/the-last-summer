@@ -1,4 +1,4 @@
-import {createSnapshotBuffer,createInputBuffer} from './network_tracks.js?v=100';
+import {createSnapshotBuffer,createInputBuffer,decodeWorld} from './network_tracks.js?v=100';
 const TOKEN='tls_mf_token',USER='tls_mf_username';
 export const username=()=>localStorage.getItem(USER)||'';
 export const token=()=>localStorage.getItem(TOKEN)||'';
@@ -12,7 +12,7 @@ export async function openOnlineRoom(descriptor){
  const client=await getClient(),session=client.openSession(descriptor),buffer=createSnapshotBuffer(),events=[],ownId=username();
  let connection='connecting',world=null,serial=0,closed=false,problem='';
  const unsub=[
-  session.onState('world',(v,e,personal)=>{if(personal||!v)return;if(buffer.push(v,performance.now())){world=v;serial++;}}),
+  session.onState('world',(v,e,personal)=>{if(personal||!v)return;const decoded=decodeWorld(v);if(buffer.push(decoded,performance.now())){world=decoded;serial++;}}),
   session.onEvent('*',(v,e)=>{events.push({name:e.name,value:v});if(events.length>256)events.shift();}),
   session.onConnection((s,message)=>{connection=s;problem=message||'';if(s==='reconnecting'||s==='rejected'){buffer.clear();inputs.clear();events.length=0;}})
  ];
