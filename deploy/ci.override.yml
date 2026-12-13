@@ -1,0 +1,4 @@
+# CI only: expose Nginx to the runner, never use on the DPM host.
+services:
+  frontend:
+    ports: ["127.0.0.1:18080:80"]

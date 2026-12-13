@@ -1,0 +1,62 @@
+name: DPM deployment verification
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose-contract:
+    runs-on: ubuntu-24.04
+    env:
+      PUBLIC_HOST: lastsummer.example.com
+      MF_GITHUB_TOKEN: dummy-config-only
+      POSTGRES_PASSWORD: dummy-config-only
+      SECURITY_JWT_SECRET: dummy-config-only-not-a-runtime-secret
+      MF_INTERNAL_SERVICE_TOKEN: dummy-config-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --format json | python3 tools/check_dpm_compose.py
+  stack:
+    needs: compose-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MF_GITHUB_TOKEN: ${{ secrets.MF_GITHUB_TOKEN }}
+      PUBLIC_HOST: lastsummer.example.com
+      PUBLIC_URL: http://127.0.0.1:18080
+      POSTGRES_PASSWORD: ci-db-password
+      SECURITY_JWT_SECRET: ci-jwt-secret-at-least-32-characters
+      MF_INTERNAL_SERVICE_TOKEN: ci-internal-service-token
+      TLS_TEST_BASE_URL: http://127.0.0.1:18080
+      COMPOSE_PARALLEL_LIMIT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - if: env.MF_GITHUB_TOKEN == ''
+        run: echo "::warning::Actual Docker build and online smoke test require MF_GITHUB_TOKEN."
+      - uses: actions/setup-node@v4
+        if: env.MF_GITHUB_TOKEN != ''
+        with:
+          node-version: '22'
+      - name: Build and start DPM stack with a loopback port
+        if: env.MF_GITHUB_TOKEN != ''
+        run: |
+          docker network create dpm-proxy
+          docker compose -f compose.yml -f deploy/ci.override.yml up --build -d --wait --wait-timeout 240
+      - name: Test public Nginx and WebSocket path
+        if: env.MF_GITHUB_TOKEN != ''
+        run: |
+          curl -fsS "$PUBLIC_URL/" -o /tmp/landing.html
+          grep -q 'lobby.js' /tmp/landing.html
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$PUBLIC_URL/internal/test")" = 404
+          curl -fsS "$PUBLIC_URL/vendor/mf-client.js" -o /tmp/mf-client.js
+          mkdir -p vendor
+          cp /tmp/mf-client.js vendor/mf-client.js
+          npm install --no-audit --no-fund
+          node tools/online_e2e.mjs
+      - name: Container logs and cleanup
+        if: always() && env.MF_GITHUB_TOKEN != ''
+        run: |
+          docker compose -f compose.yml -f deploy/ci.override.yml ps -a
+          docker compose -f compose.yml -f deploy/ci.override.yml logs --tail=100
+          docker compose -f compose.yml -f deploy/ci.override.yml down -v

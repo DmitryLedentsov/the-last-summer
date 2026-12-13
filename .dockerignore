@@ -6,3 +6,7 @@ dist
 backend/**/target
 .env
 data
+
+.env.*
+**/compose.env
+**/maven-settings.xml

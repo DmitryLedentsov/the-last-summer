@@ -1,4 +1,20 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: lastsummer
+      POSTGRES_USER: lastsummer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lastsummer -d lastsummer"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    labels:
+      dpm.role: database
+
   main:
     build:
       context: .
@@ -6,10 +22,28 @@ services:
       target: main
       secrets: [mf_github_token]
     environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
       SECURITY_JWT_SECRET: ${SECURITY_JWT_SECRET:?set SECURITY_JWT_SECRET}
       MF_INTERNAL_SERVICE_TOKEN: ${MF_INTERNAL_SERVICE_TOKEN:?set MF_INTERNAL_SERVICE_TOKEN}
-    volumes:
-      - database:/app/data
+      TLS_DATABASE_URL: jdbc:postgresql://postgres:5432/lastsummer
+      TLS_DATABASE_USER: lastsummer
+      TLS_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      MF_MAIN_SERVICE_MONITORING_POLL_INTERVAL: 10s
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m -XX:+UseG1GC"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose: ["8081"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+    labels:
+      dpm.role: backend
+
   game:
     build:
       context: .
@@ -17,22 +51,78 @@ services:
       target: game
       secrets: [mf_github_token]
     environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
       SECURITY_JWT_SECRET: ${SECURITY_JWT_SECRET:?set SECURITY_JWT_SECRET}
       MF_INTERNAL_SERVICE_TOKEN: ${MF_INTERNAL_SERVICE_TOKEN:?set MF_INTERNAL_SERVICE_TOKEN}
+      MF_GAME_SERVICE_ID: tls-1
       MF_GAME_SERVICE_MAIN_SERVICE_URL: http://main:8081
-      MF_GAME_SERVICE_PUBLIC_HTTP_URL: ${PUBLIC_URL:-http://localhost:8080}
-      MF_GAME_SERVICE_PUBLIC_WS_URL: ${PUBLIC_URL:-http://localhost:8080}
-    depends_on: [main]
+      MF_GAME_SERVICE_PUBLIC_HTTP_URL: http://game:8082
+      # SDK appends /ws itself. This is the externally reachable base URL.
+      MF_GAME_SERVICE_PUBLIC_WS_URL: "${PUBLIC_URL:-https://${PUBLIC_HOST:?set PUBLIC_HOST}}"
+      TLS_MAX_SESSIONS: "${TLS_MAX_SESSIONS:-12}"
+      TLS_WORKERS: "${TLS_WORKERS:-4}"
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx768m -XX:+UseG1GC"
+    depends_on:
+      main:
+        condition: service_healthy
+    expose: ["8082"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    labels:
+      dpm.role: game-server
+
   frontend:
     build:
       context: .
       dockerfile: Dockerfile.online
       target: frontend
       secrets: [mf_github_token]
-    ports: ["8080:80"]
-    depends_on: [main, game]
+    depends_on:
+      main:
+        condition: service_healthy
+      game:
+        condition: service_healthy
+    expose: ["80"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - default
+      - dpm-proxy
+    labels:
+      dpm.role: frontend
+      dpm.url: "${PUBLIC_URL:-https://${PUBLIC_HOST:?set PUBLIC_HOST}}"
+      traefik.enable: "true"
+      traefik.docker.network: dpm-proxy
+      traefik.http.routers.lastsummer-http.rule: "Host(`${PUBLIC_HOST:?set PUBLIC_HOST}`)"
+      traefik.http.routers.lastsummer-http.entrypoints: web
+      traefik.http.routers.lastsummer-http.priority: "1000"
+      traefik.http.routers.lastsummer-http.middlewares: lastsummer-redirect
+      traefik.http.routers.lastsummer-http.service: lastsummer-web
+      traefik.http.middlewares.lastsummer-redirect.redirectscheme.scheme: https
+      traefik.http.middlewares.lastsummer-redirect.redirectscheme.permanent: "true"
+      traefik.http.routers.lastsummer-https.rule: "Host(`${PUBLIC_HOST:?set PUBLIC_HOST}`)"
+      traefik.http.routers.lastsummer-https.entrypoints: websecure
+      traefik.http.routers.lastsummer-https.priority: "1000"
+      traefik.http.routers.lastsummer-https.tls: "true"
+      traefik.http.routers.lastsummer-https.tls.certresolver: letsencrypt
+      traefik.http.routers.lastsummer-https.service: lastsummer-web
+      traefik.http.services.lastsummer-web.loadbalancer.server.port: "80"
+
 volumes:
-  database:
+  postgres-data:
+
+networks:
+  dpm-proxy:
+    external: true
+
 secrets:
   mf_github_token:
     environment: MF_GITHUB_TOKEN

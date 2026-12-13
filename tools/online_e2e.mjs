@@ -8,7 +8,7 @@ async function until(fn,label,ms=40000){
  while(Date.now()<end){try{const v=await fn();if(v)return v;}catch(e){last=e;}await sleep(250);}
  throw Error(label+': '+(last?.message||'timeout'));
 }
-const baseUrl='http://127.0.0.1:8081',stamp=Date.now().toString(36);
+const baseUrl=process.env.TLS_TEST_BASE_URL||'http://127.0.0.1:8081',stamp=Date.now().toString(36);
 async function account(name){
  let jwt='';const username=name+stamp;
  const client=new MultiplayerClient({baseUrl,token:()=>jwt,playerId:()=>username,StompClient:Client});

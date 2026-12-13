@@ -11,7 +11,10 @@ COPY package.json ./
 RUN npm install --no-audit --no-fund && npx playwright install --with-deps chromium
 COPY . .
 COPY --from=framework /framework /framework
-RUN MF_SOURCE_DIR=/framework npm run prepare:online && npm run export:maps
+RUN MF_SOURCE_DIR=/framework npm run prepare:online && npm run export:maps \
+    && mkdir -p vendor/three \
+    && cp -a node_modules/three/build node_modules/three/examples/jsm vendor/three/ \
+    && sed -i 's#https://cdn.jsdelivr.net/npm/three@0.170.0/build/#./vendor/three/build/#g; s#https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/#./vendor/three/jsm/#g' ./*.html
 
 FROM maven:3.9-eclipse-temurin-17 AS backend
 WORKDIR /app
@@ -21,13 +24,13 @@ COPY pom.xml ./
 COPY backend backend
 RUN mvn -B verify
 
-FROM eclipse-temurin:17-jre AS main
+FROM eclipse-temurin:17-jre-jammy AS main
 WORKDIR /app
 COPY --from=backend /app/backend/main-service/target/tls-main-service.jar app.jar
 EXPOSE 8081
 ENTRYPOINT ["java","-jar","app.jar"]
 
-FROM eclipse-temurin:17-jre AS game
+FROM eclipse-temurin:17-jre-jammy AS game
 WORKDIR /app
 COPY --from=backend /app/backend/game-service/target/tls-game-service.jar app.jar
 COPY --from=assets /app/dist/physics /app/dist/physics
