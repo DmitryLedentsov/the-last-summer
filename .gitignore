@@ -1,3 +1,9 @@
 .DS_Store
 
 /dist/
+
+node_modules/
+vendor/
+backend/**/target/
+data/
+.env

@@ -1,0 +1,25 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: tls-main-service
+  datasource:
+    url: ${TLS_DATABASE_URL:jdbc:h2:file:./data/lastsummer;MODE=PostgreSQL}
+    username: ${TLS_DATABASE_USER:sa}
+    password: ${TLS_DATABASE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+security:
+  jwt:
+    secret: ${SECURITY_JWT_SECRET}
+    ttl: 1d
+mf:
+  internal:
+    service-token: ${MF_INTERNAL_SERVICE_TOKEN}
+  main-service:
+    game-server-stale-after: 20s
+    sessions:
+      max-players-in-session: 8
+      max-active-sessions-created-by-player: 3

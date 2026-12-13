@@ -1,0 +1,36 @@
+server:
+  port: 8082
+spring:
+  application:
+    name: tls-game-service
+security:
+  jwt:
+    secret: ${SECURITY_JWT_SECRET}
+    ttl: 1d
+mf:
+  internal:
+    service-token: ${MF_INTERNAL_SERVICE_TOKEN}
+  game-service:
+    id: ${MF_GAME_SERVICE_ID:tls-1}
+    main-service-url: ${MF_GAME_SERVICE_MAIN_SERVICE_URL:http://localhost:8081}
+    public-http-url: ${MF_GAME_SERVICE_PUBLIC_HTTP_URL:http://localhost:8082}
+    public-ws-url: ${MF_GAME_SERVICE_PUBLIC_WS_URL:http://localhost:8082}
+    heartbeat:
+      interval: 5s
+    bots:
+      enabled: true
+    runtime:
+      max-sessions: ${TLS_MAX_SESSIONS:12}
+      worker-threads: ${TLS_WORKERS:4}
+      tick-rate: 50
+      publication-rate: 20
+      player-idle-timeout: 45s
+      empty-session-ttl: 1m
+      action:
+        max-pending-per-session: 512
+        max-per-tick: 128
+    monitoring:
+      stats-enabled: true
+      logs-enabled: false
+tls:
+  maps: ${TLS_MAP_DIR:dist/physics}
